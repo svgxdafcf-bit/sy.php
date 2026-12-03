@@ -24988,7 +24988,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
    SVG fell back to the 300x150 default ("huge logos") and the textarea had no
    usable size. This block restores the whole editor layout.
    ══════════════════════════════════════════════════════════════════════ */
-.ed-card{display:flex;flex-direction:column;min-height:calc(100vh - 150px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.ed-card{display:flex;flex-direction:column;min-height:calc(100vh - var(--th) - var(--bh) - 24px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden}
 .ed-head{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--panel);flex-wrap:wrap}
 .ed-document-tab{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 220px}
 .ed-file-glyph{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:9px;background:rgba(133,137,140,.12);color:var(--link)}
@@ -25023,7 +25023,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
 .ed-dirty.show{display:inline-flex}
 .ed-dirty svg{width:11px;height:11px}
 .ed-tool-btn.is-active{background:rgba(133,137,140,.18);color:var(--link);border-color:rgba(133,137,140,.4)}
-.ed-wrap{position:relative;flex:1 1 auto;min-height:420px;background:var(--surf);overflow:hidden}
+.ed-wrap{position:relative;flex:1 1 auto;min-height:520px;background:var(--surf);overflow:hidden}
 #editorTA{display:block;width:100%;height:100%;min-height:420px;margin:0;padding:12px 14px;border:0;outline:0;resize:none;background:var(--surf);color:var(--t1);font:14px/1.65 'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:4;white-space:pre;overflow:auto;caret-color:var(--link)}
 .ed-standalone{position:absolute;inset:0;display:flex;overflow:hidden;background:var(--surf);font:14px/1.65 'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
 .ed-standalone-gutter{position:relative;width:54px;flex:0 0 54px;overflow:hidden;border-right:1px solid var(--border);background:var(--panel);color:var(--t3);text-align:right;user-select:none}
@@ -25471,6 +25471,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
         </div>
         <div class="ed-head-actions">
           <div class="ed-meta-wrap" title="File size and line count"><svg viewBox="0 0 24 24"><path d="M5 3.5h9l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20z"/><path d="M14 4v5h5M8 14h8M8 17h6"/></svg><span class="ed-meta" id="edMeta"><?=number_format(strlen($editContent))?> bytes · <?=substr_count($editContent,"\n")+1?> lines</span></div>
+          <button type="submit" form="editorForm" class="btn btn-xs btn-p ed-tool-btn" id="edSaveTop" title="Save changes"><svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save</span></button>
           <button type="button" class="btn btn-xs btn-g ed-tool-btn ed-copy-btn" id="edCopyAll" title="Copy all code" aria-label="Copy all code"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Copy</span></button>
           <a href="?dir=<?=urlencode(isset($_GET['dir'])?$_GET['dir']:'')?>" class="btn btn-xs btn-g ed-tool-btn" style="margin-left:2px"><svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Back</span></a>
         </div>
