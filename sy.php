@@ -25030,7 +25030,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
 .ed-line-numbers{position:absolute;inset:0;padding:12px 9px 12px 0;white-space:pre;will-change:transform;font-size:inherit;line-height:inherit}
 .ed-current-gutter-line{position:absolute;left:0;right:0;top:12px;height:1.65em;background:rgba(133,137,140,.10);border-right:2px solid var(--link);pointer-events:none;will-change:transform}
 .ed-standalone-surface{position:relative;flex:1 1 auto;min-width:0;overflow:hidden}
-.ed-standalone-highlight{position:absolute;inset:0;margin:0;padding:12px 14px;overflow:hidden;pointer-events:none;white-space:pre;color:var(--t1);will-change:transform}
+.ed-standalone-highlight{position:absolute;top:0;left:0;min-width:100%;min-height:100%;margin:0;padding:12px 14px;overflow:visible;pointer-events:none;white-space:pre;color:var(--t1);font:inherit;line-height:inherit;tab-size:4;will-change:transform}
 .ed-standalone-highlight code{position:relative;z-index:1;font:inherit;background:none;padding:0}
 .ed-current-line{position:absolute;left:0;right:0;top:12px;height:1.65em;background:rgba(133,137,140,.08);pointer-events:none;z-index:0;will-change:transform}
 .standalone-ready #editorTA{position:absolute;inset:0;z-index:2;width:100%;height:100%;min-height:0;padding:12px 14px;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--t1);border:0;outline:0;resize:none;font:inherit;line-height:inherit;white-space:pre;overflow:auto;tab-size:4}
