@@ -23438,6 +23438,15 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 .tb-new-menu .inp{flex:1;min-width:0;width:auto!important;height:32px}
 .tb-new-menu .btn-sm{flex-shrink:0;height:32px}
 .content{flex:1;overflow-y:auto;padding:12px;position:relative}
+.empty{padding:28px 12px;text-align:center;color:var(--t3);font-size:12.5px}
+.empty p{margin:0}
+/* ══ BULK ACTIONS BAR ══ */
+.bulk-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;background:rgba(133,137,140,.08);border-bottom:1px solid var(--border);flex-shrink:0}
+.bulk-bar .bulk-count{font-size:12px;font-weight:600;color:var(--t1);white-space:nowrap}
+.bulk-bar .bulk-count strong{color:var(--link);font-weight:700}
+.bulk-bar .bulk-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+.bulk-bar .btn{height:28px}
+@media(max-width:560px){.bulk-bar .bulk-actions{margin-left:0;width:100%}}
 .content::-webkit-scrollbar{width:4px}.content::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);border-radius:6px}
 .content.drag-over::after{content:'Drop files to upload';position:absolute;inset:8px;border:2px dashed var(--indigo);border-radius:var(--rlg);background:rgba(133,137,140,.07);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;color:var(--link);pointer-events:none;z-index:50}
 
@@ -23506,6 +23515,48 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 .guardian-update-auto b{color:var(--amber);font-variant-numeric:tabular-nums}
 .guardian-update-install:disabled{opacity:.5;cursor:not-allowed;filter:grayscale(.35)}
 .guardian-update-progress{display:none;margin-top:16px}
+/* ══ COMPACT TOPBAR UPDATE BUTTON ══ */
+.gu-upd-slot{display:flex;align-items:center;flex-shrink:0}
+.gu-upd{position:relative;display:flex;align-items:center}
+.gu-upd-btn{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px;border:1px solid rgba(245,158,11,.42);border-radius:8px;background:linear-gradient(135deg,rgba(251,191,36,.18),rgba(249,115,22,.12));color:#fcd34d;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
+.gu-upd-btn:hover,.gu-upd.open .gu-upd-btn{background:linear-gradient(135deg,rgba(251,191,36,.30),rgba(249,115,22,.20));border-color:rgba(251,191,36,.62);transform:translateY(-1px)}
+.gu-upd-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.gu-upd-dot{width:6px;height:6px;border-radius:50%;background:#fbbf24;box-shadow:0 0 0 0 rgba(251,191,36,.5);animation:guardianBadgePulse 1.7s ease-in-out infinite;flex-shrink:0}
+.gu-upd-panel{position:absolute;top:100%;right:0;z-index:1200;width:340px;max-width:calc(100vw - 24px);padding-top:8px;opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:top right;transition:opacity .16s ease,transform .18s ease,visibility .16s;pointer-events:none}
+.gu-upd:hover .gu-upd-panel,.gu-upd:focus-within .gu-upd-panel,.gu-upd.open .gu-upd-panel{opacity:1;visibility:visible;transform:none;pointer-events:auto}
+.gu-upd-inner{padding:14px 15px;border:1px solid rgba(251,191,36,.40);border-radius:14px;background:linear-gradient(160deg,rgba(56,38,12,.98),rgba(30,23,12,.98));box-shadow:0 22px 52px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);color:#fde68a}
+.gu-upd-head{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+.gu-upd-ico{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(145deg,#fde68a,#f59e0b 60%,#ea580c);color:#451a03;box-shadow:0 8px 18px rgba(245,158,11,.30)}
+.gu-upd-ico svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.gu-upd-title{font-size:13px;font-weight:800;color:#fef3c7;line-height:1.3;min-width:0}
+.gu-upd-badge{display:inline-flex;align-items:center;gap:5px;margin-left:auto;padding:3px 7px;border-radius:999px;background:linear-gradient(135deg,#fde68a,#fbbf24);color:#451a03;font-size:8.5px;font-weight:850;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap}
+.gu-upd-text{font-size:11.5px;line-height:1.55;color:rgba(254,243,199,.84);margin:0 0 10px}
+.gu-upd-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.gu-upd-meta span{padding:4px 8px;border:1px solid rgba(251,191,36,.22);border-radius:7px;background:rgba(251,191,36,.07);font-size:10px;color:rgba(254,243,199,.8)}
+.gu-upd-meta b{color:#ffed9b;font-weight:700}
+.gu-upd-auto{font-size:10.5px;line-height:1.5;color:var(--t2);margin:0 0 10px}
+.gu-upd-auto:empty{display:none}
+.gu-upd-auto b{color:var(--amber);font-variant-numeric:tabular-nums}
+.gu-upd-actions{display:flex;align-items:center;gap:7px}
+.gu-upd-install{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:1px solid rgba(255,255,255,.35);border-radius:9px;background:linear-gradient(135deg,#fde68a,#fbbf24 48%,#f97316);color:#3d1e02;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px rgba(245,158,11,.26)}
+.gu-upd-install svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.gu-upd-install:hover{filter:brightness(1.06)}
+.gu-upd-install:disabled{opacity:.5;cursor:not-allowed;filter:grayscale(.35)}
+.gu-upd-x{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.12);border-radius:50%;background:rgba(255,255,255,.06);color:#fde68a;cursor:pointer;flex-shrink:0}
+.gu-upd-x:hover{background:rgba(255,255,255,.14);transform:rotate(90deg)}
+.gu-upd-x svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.gu-upd-progress{display:none;margin-top:10px}
+.gu-upd-progress.is-active{display:block}
+.gu-upd-progress-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:10px;font-weight:700;color:rgba(254,243,199,.85)}
+.gu-upd-track{height:7px;overflow:hidden;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.05)}
+.gu-upd-bar{height:100%;width:8%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#fbbf24,#fde68a);transition:width .35s ease;box-shadow:0 0 12px rgba(251,191,36,.55)}
+:root[data-theme="light"] .gu-upd-inner{background:linear-gradient(160deg,#fff9e3,#fff1c4);color:#78350f;box-shadow:0 22px 48px rgba(146,64,14,.20),inset 0 1px 0 rgba(255,255,255,.8)}
+:root[data-theme="light"] .gu-upd-title{color:#78350f}
+:root[data-theme="light"] .gu-upd-text{color:rgba(120,53,15,.86)}
+:root[data-theme="light"] .gu-upd-meta span{color:#92400e;background:rgba(251,191,36,.16)}
+:root[data-theme="light"] .gu-upd-meta b{color:#7c2d12}
+:root[data-theme="light"] .gu-upd-auto{color:#92400e}
+@media(max-width:600px){.gu-upd-btn .gu-upd-label{display:none}.gu-upd-panel{right:-70px}}
 .guardian-update-progress.is-active{display:block}
 .guardian-update-progress-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:7px;font-size:11px;font-weight:700;color:rgba(254,243,199,.85)}
 .guardian-update-progress-head span:last-child{padding:3px 8px;border-radius:999px;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.22)}
@@ -24830,6 +24881,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
     <div class="tsearch-panel" id="topSearchPanel" role="listbox" aria-label="Search suggestions"></div>
   </form>
   <div class="tb-right">
+    <span class="gu-upd-slot" id="guardianUpdateSlot"></span>
     <button type="button" class="btn btn-icon btn-g" id="themeBtn" title="Toggle theme">
       <svg id="themeIcoSun" viewBox="0 0 24 24" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <svg id="themeIcoMoon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -25130,6 +25182,21 @@ body.term-standalone .term-win{position:fixed;inset:0}
   </div>
   <?php endif;?>
 
+  <?php if(!$editMode&&!$fm->isRO()):?>
+  <div class="bulk-bar" id="bulkBar" style="display:none" role="region" aria-label="Bulk actions">
+    <div class="bulk-count"><strong id="bulkCount">0</strong> selected</div>
+    <div class="bulk-actions">
+      <button type="button" class="btn btn-xs btn-red" id="bkDel"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>Delete selected</button>
+      <button type="button" class="btn btn-xs btn-g" id="bkChmod"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Permissions</button>
+      <button type="button" class="btn btn-xs btn-blue" id="bkZip"><svg viewBox="0 0 24 24"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6l2 3h6a2 2 0 0 1 2 2z"/></svg>ZIP</button>
+      <button type="button" class="btn btn-xs btn-blue" id="bkTar"><svg viewBox="0 0 24 24"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6l2 3h6a2 2 0 0 1 2 2z"/></svg>TAR</button>
+      <button type="button" class="btn btn-xs btn-g" id="bkCopy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copy</button>
+      <button type="button" class="btn btn-xs btn-amb" id="bkMove"><svg viewBox="0 0 24 24"><path d="M6 2l12 20M18 2L6 22"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/></svg>Move</button>
+      <button type="button" class="btn btn-xs btn-g" id="bkClear"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Clear</button>
+    </div>
+  </div>
+  <?php endif;?>
+
   <div class="content" id="dropzone">
     <!-- Alerts -->
     <?php if(!empty($fm->getMsgs())):?>
@@ -25350,7 +25417,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
           </tr>
           <?php endforeach;?>
           <?php if(empty($list['folders'])&&empty($list['files'])):?>
-          <tr><td colspan="6"><div class="empty"><svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><p><?=isset($_GET['q'])&&$_GET['q']!==''?'No matches.':'This folder is empty.'?></p></div></td></tr>
+          <tr><td colspan="6"><div class="empty"><p><?=isset($_GET['q'])&&$_GET['q']!==''?'No matches.':'This folder is empty.'?></p></div></td></tr>
           <?php endif;?>
           </tbody>
         </table>
@@ -25390,7 +25457,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
           <div class="gi-n"><?=htmlspecialchars($item['name'])?></div>
           <div class="gi-m"><?=$isDir?'DIR':fmtSz($item['size'])?></div>
         </div>
-        <?php endforeach;if(empty($list['folders'])&&empty($list['files'])):?><div class="empty" style="grid-column:1/-1"><svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><p>Empty.</p></div><?php endif;?>
+        <?php endforeach;if(empty($list['folders'])&&empty($list['files'])):?><div class="empty" style="grid-column:1/-1"><p><?=isset($_GET['q'])&&$_GET['q']!==''?'No matches.':'This folder is empty.'?></p></div><?php endif;?>
       </div>
     </div>
 
@@ -28524,6 +28591,11 @@ function refreshBulk(){
     const cb=row.querySelector('.item-ck');row.classList.toggle('selected',!!(cb&&cb.checked));
   });
   if(selStat){selStat.style.display=sel.length>0?'flex':'none';if(selCount)selCount.textContent=sel.length;}
+  const bulkBar=document.getElementById('bulkBar'),bulkCount=document.getElementById('bulkCount');
+  if(bulkBar)bulkBar.style.display=sel.length>0?'flex':'none';
+  if(bulkCount)bulkCount.textContent=sel.length;
+  const all=getChecks(),ca=document.getElementById('checkAll');
+  if(ca){ca.checked=all.length>0&&sel.length===all.length;ca.indeterminate=sel.length>0&&sel.length<all.length;}
 }
 checkAll?.addEventListener('change',()=>{getChecks().forEach(c=>c.checked=checkAll.checked);refreshBulk();});
 document.addEventListener('change',e=>{if(e.target.classList.contains('item-ck'))refreshBulk();});
@@ -28543,6 +28615,7 @@ document.getElementById('bkMove')?.addEventListener('click',()=>{const s=selName
 document.getElementById('clipCopy')?.addEventListener('click',()=>{const s=selNames();if(!s.length){toast('Select at least one item first.');return;}af('copy_clipboard',{items:JSON.stringify(s)});});
 document.getElementById('clipCut')?.addEventListener('click',()=>{const s=selNames();if(!s.length){toast('Select at least one item first.');return;}af('cut_clipboard',{items:JSON.stringify(s)});});
 document.getElementById('clipPaste')?.addEventListener('click',()=>af('paste_clipboard',{}));
+document.getElementById('bkClear')?.addEventListener('click',()=>{getChecks().forEach(c=>c.checked=false);refreshBulk();});
 
 /* Grid click to preview */
 document.getElementById('gvw')?.addEventListener('click',e=>{
@@ -28830,20 +28903,54 @@ function guardianShowUpdateNotice(update){
   if(!content)return;
   const notice=document.createElement('div');
   notice.id='guardianUpdateNotice';
-  notice.className='guardian-update-card';
+  notice.className='gu-upd';
   notice.setAttribute('role','status');
   notice.innerHTML='<svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Guardian found a newer version of File Manager.</span><button type="button" class="btn btn-xs btn-g" style="margin-left:auto" id="guardianOpenUpdate">Review update</button><button type="button" class="alert-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
   notice.innerHTML='<div class="guardian-update-icon"><svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg></div><div class="guardian-update-copy"><div class="guardian-update-heading"><div class="guardian-update-title">A new File Manager update is available</div><span class="guardian-update-badge"><span class="guardian-update-badge-dot"></span>New release</span></div><div class="guardian-update-text">Review the update details before downloading it. Your current files remain unchanged until you explicitly choose to apply the update.</div></div><div class="guardian-update-actions"><button type="button" class="btn btn-xs btn-g" id="guardianOpenUpdate">Review update</button><button type="button" class="alert-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>';
   const dt=guardianUpdateDateTime(update&&update.release_timestamp);
   const size=Number(update&&update.size||0);
   notice.innerHTML=`<div class="guardian-update-top"><div class="guardian-update-icon"><svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg></div><div class="guardian-update-copy"><div class="guardian-update-heading"><div class="guardian-update-title">A new File Manager update is available</div><span class="guardian-update-badge"><span class="guardian-update-badge-dot"></span>New release</span></div><div class="guardian-update-text">A newer version is ready. Download and install it when you are ready; your current files stay unchanged until you start the update.</div></div><div class="guardian-update-actions"><button type="button" class="btn btn-xs btn-p guardian-update-install" id="guardianInstallUpdate"><svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m6.8 9.8 5.2 5.2 5.2-5.2"/><path d="M4.5 19.5h15"/></svg>Download &amp; install</button><button type="button" class="alert-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div><div class="guardian-update-details"><div class="guardian-update-detail"><span class="guardian-update-detail-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V9M10 13h4"/></svg></span><div><div class="guardian-update-detail-label">Update size</div><div class="guardian-update-detail-value">${size?formatBytes(size):'Not provided'}</div></div></div><div class="guardian-update-detail"><span class="guardian-update-detail-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span><div><div class="guardian-update-detail-label">Release date</div><div class="guardian-update-detail-value">${dt.date}</div></div></div><div class="guardian-update-detail"><span class="guardian-update-detail-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><div><div class="guardian-update-detail-label">Release time</div><div class="guardian-update-detail-value">${dt.time}</div></div></div></div><div class="guardian-update-auto" id="guardianAutoInstall"></div><div class="guardian-update-progress" id="guardianUpdateProgress"><div class="guardian-update-progress-head"><span id="guardianUpdateProgressText">Preparing update…</span><span id="guardianUpdateProgressPct">8%</span></div><div class="guardian-update-progress-track"><div class="guardian-update-progress-bar" id="guardianUpdateProgressBar"></div></div></div>`;
-  content.insertBefore(notice,content.firstChild);
+  notice.innerHTML=`
+    <button type="button" class="gu-upd-btn" id="guardianUpdateToggle" aria-haspopup="dialog" aria-expanded="false" title="File Manager update available">
+      <svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg>
+      <span class="gu-upd-label">Update</span><span class="gu-upd-dot"></span>
+    </button>
+    <div class="gu-upd-panel" role="dialog" aria-label="File Manager update">
+      <div class="gu-upd-inner">
+        <div class="gu-upd-head">
+          <div class="gu-upd-ico"><svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg></div>
+          <div class="gu-upd-title">New File Manager update</div>
+          <span class="gu-upd-badge">New</span>
+        </div>
+        <p class="gu-upd-text">A newer version is ready. Your current files stay unchanged until you choose to install.</p>
+        <div class="gu-upd-meta">
+          <span>Size <b>${size?formatBytes(size):'—'}</b></span>
+          <span>Date <b>${dt.date}</b></span>
+          <span>Time <b>${dt.time}</b></span>
+        </div>
+        <div class="gu-upd-auto" id="guardianAutoInstall"></div>
+        <div class="gu-upd-actions">
+          <button type="button" class="gu-upd-install" id="guardianInstallUpdate"><svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m6.8 9.8 5.2 5.2 5.2-5.2"/><path d="M4.5 19.5h15"/></svg>Download &amp; install</button>
+          <button type="button" class="gu-upd-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <div class="gu-upd-progress" id="guardianUpdateProgress">
+          <div class="gu-upd-progress-head"><span id="guardianUpdateProgressText">Preparing update…</span><span id="guardianUpdateProgressPct">8%</span></div>
+          <div class="gu-upd-track"><div class="gu-upd-bar" id="guardianUpdateProgressBar"></div></div>
+        </div>
+      </div>
+    </div>`;
+  const updateSlot=document.getElementById('guardianUpdateSlot');
+  if(!updateSlot)return;
+  updateSlot.appendChild(notice);
   const install=notice.querySelector('#guardianInstallUpdate');
   const autoNote=notice.querySelector('#guardianAutoInstall');
   let autoTimer=null,autoTick=null;
   const stopAuto=()=>{if(autoTimer){clearTimeout(autoTimer);autoTimer=null;}if(autoTick){clearInterval(autoTick);autoTick=null;}};
   install?.addEventListener('click',()=>{stopAuto();guardianInstallUpdate(notice,install);});
-  notice.querySelector('.alert-x')?.addEventListener('click',()=>{stopAuto();if(update&&update.paused&&update.remote_hash){try{localStorage.setItem('fm.updateDismissed',update.remote_hash);}catch(e){}}notice.remove();});
+  notice.querySelector('.gu-upd-x')?.addEventListener('click',()=>{stopAuto();if(update&&update.paused&&update.remote_hash){try{localStorage.setItem('fm.updateDismissed',update.remote_hash);}catch(e){}}notice.remove();});
+  const updateToggle=notice.querySelector('#guardianUpdateToggle');
+  updateToggle?.addEventListener('click',e=>{e.stopPropagation();const open=notice.classList.toggle('open');updateToggle.setAttribute('aria-expanded',open?'true':'false');});
+  document.addEventListener('click',e=>{if(document.body.contains(notice)&&!notice.contains(e.target)){notice.classList.remove('open');updateToggle?.setAttribute('aria-expanded','false');}});
   if(update&&update.paused){
     if(install)install.disabled=true;
     if(autoNote)autoNote.textContent='Auto-update is paused. Resume it from File Guardian and this update can be installed.';

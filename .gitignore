@@ -1,0 +1,47 @@
+# Runtime data written beside index.php (never commit live credentials/sessions)
+/.users.php
+/.users.json
+/.mfm_sessions.php
+/.mfm_sessions.json
+/.mfm_admin_log.jsonl
+/.shares.php
+/.shares.json
+/.activity.json
+/.favorites.json
+/.theme.json
+/.login_attempts.json
+/.trash/
+/.trash.json
+/.cms_pw_vault.php
+/.cms_pw_vault.json
+/.cms_vault_key.php
+/.cms_vault_key
+/.cpanel.php
+/.fm_guards.json
+/.fm_privmode.json
+/.fm_privtest-*
+/.fm_notes.txt
+/.response-changer-manager.json
+/.threats-alerts/
+/.backups/
+/.mail_sandbox/
+/.agents/
+/.local/
+/.guardian_*
+/.guardian-restore.php
+/.guardian-server-router.php
+/.fm_guardian_launch.php
+/.user.ini
+/.htaccess
+
+# Generated/cached assets and local backups
+/attached_assets/
+/fonts/
+/syrah-backup.php
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+
+# Local probe artifacts
+.fm-chown-probe-*
