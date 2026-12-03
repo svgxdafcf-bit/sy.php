@@ -23644,6 +23644,10 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 .guardian-update-progress{display:none;margin-top:16px}
 /* ══ COMPACT TOPBAR UPDATE BUTTON ══ */
 .gu-upd-slot{display:flex;align-items:center;flex-shrink:0}
+.fm-update-btn{position:relative}
+.fm-update-btn.has-update::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--panel);animation:guardianBadgePulse 1.7s ease-in-out infinite}
+.fm-update-btn.is-busy svg{animation:fmUpdateSpin .9s linear infinite}
+@keyframes fmUpdateSpin{to{transform:rotate(360deg)}}
 .gu-upd{position:relative;display:flex;align-items:center}
 .gu-upd-btn{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px;border:1px solid rgba(245,158,11,.42);border-radius:8px;background:linear-gradient(135deg,rgba(251,191,36,.18),rgba(249,115,22,.12));color:#fcd34d;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
 .gu-upd-btn:hover,.gu-upd.open .gu-upd-btn{background:linear-gradient(135deg,rgba(251,191,36,.30),rgba(249,115,22,.20));border-color:rgba(251,191,36,.62);transform:translateY(-1px)}
@@ -25111,7 +25115,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
     <div class="tsearch-panel" id="topSearchPanel" role="listbox" aria-label="Search suggestions"></div>
   </form>
   <div class="tb-right">
-    <span class="gu-upd-slot" id="guardianUpdateSlot"></span>
+    <span class="gu-upd-slot" id="guardianUpdateSlot"><?php if(!empty($_SESSION['fm_admin'])):?><button type="button" class="btn btn-icon btn-g fm-update-btn" id="fmUpdateBtn" title="Check GitHub and update sy.php now"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/><path d="M12 8v6"/><polyline points="9 11 12 14 15 11"/></svg></button><?php endif;?></span>
     <button type="button" class="btn btn-icon btn-g" id="themeBtn" title="Toggle theme">
       <svg id="themeIcoSun" viewBox="0 0 24 24" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <svg id="themeIcoMoon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -29233,12 +29237,34 @@ async function guardianAutoUpdateCheck(){
       let dismissed='';try{dismissed=localStorage.getItem('fm.updateDismissed')||'';}catch(e){}
       if(dismissed===d.remote_hash)return;
     }
+    const updateBtn=document.getElementById('fmUpdateBtn');
+    if(updateBtn){updateBtn.classList.add('has-update');updateBtn.title='A new version is available - click to update';return;}
     guardianShowUpdateNotice(d);
   }catch{}
 }
 if(document.getElementById('guardBtn')){
   setTimeout(guardianAutoUpdateCheck,1800);
 }
+/* Permanent topbar update button: one click downloads the latest sy.php from
+   GitHub, verifies it, replaces the local file and reloads. This is a manual
+   action, so it also works when automatic updates are paused in this copy. */
+document.getElementById('fmUpdateBtn')?.addEventListener('click',async()=>{
+  const btn=document.getElementById('fmUpdateBtn');
+  if(!btn||btn.disabled)return;
+  const oldTitle=btn.title;
+  btn.disabled=true;btn.classList.add('is-busy');btn.title='Checking GitHub and updating…';
+  try{
+    const fd=new FormData();fd.append('csrf_token',CSRF);
+    const r=await fetch('?x=guardian_check_now',{method:'POST',body:fd,cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
+    const text=await r.text();
+    let d=null;try{d=JSON.parse(text);}catch(_){}
+    if(!d)throw new Error('Server returned HTTP '+r.status+' instead of JSON (WAF/timeout?).');
+    if(!d.ok||d.error)throw new Error(d.error||'Update failed.');
+    if(d.changed){btn.classList.remove('has-update');toast('Update installed. Reloading…',3000);setTimeout(()=>location.reload(),900);}
+    else toast('Already up to date.',3000);
+  }catch(e){toast('Update failed: '+String(e&&e.message||e),8000);}
+  finally{btn.disabled=false;btn.classList.remove('is-busy');btn.title=oldTitle;}
+});
 
 /* ═══════════════════════════════════════
    LARGE FILES FINDER
