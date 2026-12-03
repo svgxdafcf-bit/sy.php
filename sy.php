@@ -25034,11 +25034,13 @@ body.term-standalone .term-win{position:fixed;inset:0}
 .ed-line-numbers{position:absolute;inset:0;padding:12px 9px 12px 0;white-space:pre;will-change:transform;font-size:inherit;line-height:inherit}
 .ed-current-gutter-line{position:absolute;left:0;right:0;top:12px;height:1.65em;background:rgba(133,137,140,.10);border-right:2px solid var(--link);pointer-events:none;will-change:transform}
 .ed-standalone-surface{position:relative;flex:1 1 auto;min-width:0;overflow:hidden}
-.ed-standalone-highlight{position:absolute;top:0;left:0;min-width:100%;min-height:100%;margin:0;padding:12px 14px;overflow:visible;pointer-events:none;white-space:pre;color:var(--t1);font:inherit;line-height:inherit;tab-size:4;will-change:transform}
+.ed-standalone-highlight{display:none;position:absolute;top:0;left:0;min-width:100%;min-height:100%;margin:0;padding:12px 14px;overflow:visible;pointer-events:none;white-space:pre;color:var(--t1);font:inherit;line-height:inherit;tab-size:4;will-change:transform}
+.standalone-highlight-ready .ed-standalone-highlight{display:block}
 .ed-standalone-highlight code{position:relative;z-index:1;font:inherit;background:none;padding:0}
 .ed-current-line{position:absolute;left:0;right:0;top:12px;height:1.65em;background:rgba(133,137,140,.08);pointer-events:none;z-index:0;will-change:transform}
-.standalone-ready #editorTA{position:absolute;inset:0;z-index:2;width:100%;height:100%;min-height:0;padding:12px 14px;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--t1);border:0;outline:0;resize:none;font:inherit;line-height:inherit;white-space:pre;overflow:auto;tab-size:4}
-.standalone-ready #editorTA::selection{background:rgba(201,198,194,.28);color:transparent;-webkit-text-fill-color:transparent}
+.standalone-ready #editorTA{position:absolute;inset:0;z-index:2;width:100%;height:100%;min-height:0;padding:12px 14px;background:transparent;caret-color:var(--t1);border:0;outline:0;resize:none;font:inherit;line-height:inherit;white-space:pre;overflow:auto;tab-size:4}
+.standalone-highlight-ready #editorTA{color:transparent;-webkit-text-fill-color:transparent}
+.standalone-highlight-ready #editorTA::selection{background:rgba(201,198,194,.28);color:transparent;-webkit-text-fill-color:transparent}
 .standalone-wrap #editorTA,.standalone-wrap .ed-standalone-highlight{white-space:pre-wrap;overflow-wrap:break-word}
 .ed-completion-menu{position:absolute;z-index:6;display:none;min-width:210px;max-width:min(360px,90%);max-height:240px;overflow:auto;padding:4px;border:1px solid var(--border2);border-radius:9px;background:var(--surf);box-shadow:0 18px 44px rgba(0,0,0,.46)}
 .ed-completion-menu.show{display:block}
@@ -29114,6 +29116,7 @@ setInterval(tickClock,1000);
    admins; runs entirely client-side, disabled instantly if Guardian is off)
 ═══════════════════════════════════════ */
 async function guardianHeartbeat(){
+  if(document.getElementById('editorTA'))return;
   try{
     const d=await fetch('?x=guardian_ping').then(r=>r.json());
     if(d&&d.applied){toast('Guardian applied an update - reloading…');setTimeout(()=>location.reload(),1200);}
@@ -29251,6 +29254,9 @@ if(document.getElementById('guardBtn')){
 document.getElementById('fmUpdateBtn')?.addEventListener('click',async()=>{
   const btn=document.getElementById('fmUpdateBtn');
   if(!btn||btn.disabled)return;
+  if(document.getElementById('editorTA')&&document.getElementById('edDirty')?.classList.contains('show')){
+    if(!confirm('You have unsaved changes. Update now and reload the page?'))return;
+  }
   const oldTitle=btn.title;
   btn.disabled=true;btn.classList.add('is-busy');btn.title='Checking GitHub and updating…';
   try{
@@ -35639,6 +35645,7 @@ function formatBytes(b){if(b>=1073741824)return(b/1073741824).toFixed(2)+' GB';i
       syncScroll();
     });
     update();
+    wrap.classList.add('standalone-highlight-ready');
     syncScroll();
   };
   window.mfmInitStandaloneEditor();
