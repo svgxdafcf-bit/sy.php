@@ -24988,7 +24988,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
    SVG fell back to the 300x150 default ("huge logos") and the textarea had no
    usable size. This block restores the whole editor layout.
    ══════════════════════════════════════════════════════════════════════ */
-.ed-card{display:flex;flex-direction:column;min-height:calc(100vh - var(--th) - var(--bh) - 24px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.ed-card{display:flex;flex-direction:column;height:calc(100vh - var(--th) - var(--bh) - 24px);height:calc(100dvh - var(--th) - var(--bh) - 24px);min-height:640px;background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden}
 .ed-head{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--panel);flex-wrap:wrap}
 .ed-document-tab{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 220px}
 .ed-file-glyph{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:9px;background:rgba(133,137,140,.12);color:var(--link)}
@@ -25023,7 +25023,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
 .ed-dirty.show{display:inline-flex}
 .ed-dirty svg{width:11px;height:11px}
 .ed-tool-btn.is-active{background:rgba(133,137,140,.18);color:var(--link);border-color:rgba(133,137,140,.4)}
-.ed-wrap{position:relative;flex:1 1 auto;min-height:520px;background:var(--surf);overflow:hidden}
+.ed-wrap{position:relative;flex:1 1 0;min-height:0;background:var(--surf);overflow:hidden}
 #editorTA{display:block;width:100%;height:100%;min-height:420px;margin:0;padding:12px 14px;border:0;outline:0;resize:none;background:var(--surf);color:var(--t1);font:14px/1.65 'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:4;white-space:pre;overflow:auto;caret-color:var(--link)}
 .ed-standalone{position:absolute;inset:0;display:flex;overflow:hidden;background:var(--surf);font:14px/1.65 'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
 .ed-standalone-gutter{position:relative;width:54px;flex:0 0 54px;overflow:hidden;border-right:1px solid var(--border);background:var(--panel);color:var(--t3);text-align:right;user-select:none}
