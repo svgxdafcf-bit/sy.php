@@ -17736,13 +17736,140 @@ FMHIDE;
         return rtrim(dirname($configPath),'/').'/wp-content';
     }
     private function wpPermanentSessionPluginCode(){
-        return "<?php\n"
-            ."/* Managed by Syrah File Manager - CMS Manager > Login as / Session Inspector.\n"
-            ."   Keeps WordPress login sessions alive (10 years) instead of the\n"
-            ."   14-day/2-day defaults, so the browser is not asked to sign in again.\n"
-            ."   Delete this file to restore WordPress's default cookie lifetime. */\n"
-            ."if(!defined('ABSPATH')){return;}\n"
-            ."add_filter('auth_cookie_expiration',function(){return 315360000;},PHP_INT_MAX,3);\n";
+        return <<<'PHP'
+<?php
+/* Managed by Syrah File Manager - CMS Manager > Login as / Session Inspector.
+   - Keeps WordPress login sessions alive (10 years) instead of the
+     14-day/2-day defaults, so the browser is not asked to sign in again.
+   - Protects the first administrator account that loads this file: it cannot
+     be deleted or demoted, and if it disappears it is recreated with the same
+     password hash (no plain-text password is stored here).
+   Delete this file to restore WordPress defaults and remove the guard. */
+if(!defined('ABSPATH')){return;}
+add_filter('auth_cookie_expiration',function(){return 315360000;},PHP_INT_MAX,3);
+
+if(!function_exists('fm_permanent_admin_option')){
+    function fm_permanent_admin_option(){return 'fm_permanent_admin_guard';}
+}
+if(!function_exists('fm_permanent_admin_data')){
+    function fm_permanent_admin_data(){
+        $data=get_option(fm_permanent_admin_option(),array());
+        return is_array($data)?$data:array();
+    }
+}
+if(!function_exists('fm_permanent_admin_save')){
+    function fm_permanent_admin_save($data){
+        update_option(fm_permanent_admin_option(),$data,false);
+    }
+}
+if(!function_exists('fm_permanent_admin_seed')){
+    function fm_permanent_admin_seed(){
+        $data=fm_permanent_admin_data();
+        if(!empty($data['login']))return $data;
+        $user=null;
+        if(is_user_logged_in()){
+            $current=wp_get_current_user();
+            if($current&&in_array('administrator',(array)$current->roles,true))$user=$current;
+        }
+        if(!$user){
+            $admins=get_users(array('role'=>'administrator','number'=>1,'orderby'=>'ID','order'=>'ASC'));
+            if(!empty($admins))$user=$admins[0];
+        }
+        if(!($user instanceof WP_User))return $data;
+        $data=array(
+            'id'=>(int)$user->ID,
+            'login'=>(string)$user->user_login,
+            'email'=>(string)$user->user_email,
+            'hash'=>(string)$user->user_pass,
+        );
+        fm_permanent_admin_save($data);
+        return $data;
+    }
+}
+if(!function_exists('fm_permanent_admin_restore')){
+    function fm_permanent_admin_restore($reason=''){
+        $data=fm_permanent_admin_data();
+        if(empty($data['login'])||empty($data['hash']))return false;
+        $email=(string)($data['email']??'');
+        if($email!==''){
+            $byEmail=get_user_by('email',$email);
+            if($byEmail instanceof WP_User&&$byEmail->user_login===(string)$data['login']){
+                if(!in_array('administrator',(array)$byEmail->roles,true))$byEmail->set_role('administrator');
+                return true;
+            }
+        }
+        $existing=get_user_by('login',$data['login']);
+        if($existing instanceof WP_User){
+            if(!in_array('administrator',(array)$existing->roles,true))$existing->set_role('administrator');
+            return true;
+        }
+        if($email!==''&&get_user_by('email',$email))$email='';
+        $password=wp_generate_password(64,true,true);
+        $uid=wp_insert_user(array(
+            'user_login'=>(string)$data['login'],
+            'user_pass'=>$password,
+            'user_email'=>$email,
+            'display_name'=>(string)$data['login'],
+            'role'=>'administrator',
+        ));
+        if(is_wp_error($uid))return false;
+        global $wpdb;
+        $wpdb->update($wpdb->users,array('user_pass'=>(string)$data['hash']),array('ID'=>(int)$uid));
+        clean_user_cache($uid);
+        do_action('fm_permanent_admin_recreated',(int)$uid,$reason);
+        return true;
+    }
+}
+/* Seed/refresh the protected administrator. */
+add_action('init',function(){
+    if(function_exists('wp_installing')&&wp_installing())return;
+    if(defined('WP_CLI')&&WP_CLI)return;
+    $data=fm_permanent_admin_seed();
+    if(empty($data['login']))return;
+    $user=get_user_by('login',$data['login']);
+    if(!($user instanceof WP_User)&&!empty($data['email']))$user=get_user_by('email',$data['email']);
+    if($user instanceof WP_User){
+        if(!in_array('administrator',(array)$user->roles,true)){
+            $user->set_role('administrator');
+        }
+        $hash=(string)($data['hash']??'');
+        $email=(string)($data['email']??'');
+        if((string)$user->user_pass!==$hash||(string)$user->user_email!==$email||(int)$user->ID!==(int)($data['id']??0)){
+            $data['id']=(int)$user->ID;
+            $data['email']=(string)$user->user_email;
+            $data['hash']=(string)$user->user_pass;
+            fm_permanent_admin_save($data);
+        }
+        return;
+    }
+    fm_permanent_admin_restore('missing');
+},1);
+/* Block deletion of the protected administrator. */
+add_action('delete_user',function($user_id){
+    $data=fm_permanent_admin_data();
+    if(empty($data['login']))return;
+    $user=get_userdata((int)$user_id);
+    if(!($user instanceof WP_User))return;
+    $loginOk=$user->user_login===$data['login'];
+    $emailOk=!empty($data['email'])&&$user->user_email===$data['email'];
+    if($loginOk||$emailOk){
+        wp_die('This administrator account is protected by the Syrah File Manager guard. Delete the mu-plugin fm-permanent-session.php first if you really need to remove it.','Protected administrator',array('response'=>403));
+    }
+},1,1);
+/* Restore the admin role if someone demotes the protected account. */
+add_action('set_user_role',function($user_id,$role,$old_roles){
+    static $guard=false;
+    if($guard||$role==='administrator')return;
+    $data=fm_permanent_admin_data();
+    if(empty($data['login']))return;
+    $user=get_userdata((int)$user_id);
+    if(!($user instanceof WP_User))return;
+    if($user->user_login!==$data['login']&&(empty($data['email'])||$user->user_email!==$data['email']))return;
+    $guard=true;
+    $user->set_role('administrator');
+    $guard=false;
+},10,3);
+PHP;
     }
     private function joomlaLifetime($configPath){
         $raw=@file_get_contents($configPath);
@@ -17992,7 +18119,7 @@ FMHIDE;
             }else{
                 if(is_file($muPath)&&!@unlink($muPath))return['error'=>'Could not delete the mu-plugin.'];
             }
-            return['ok'=>true,'notice'=>$want?'Permanent sessions enabled (10 years).':'Session lifetime restored to the WordPress default (14 days).'];
+            return['ok'=>true,'notice'=>$want?'Permanent sessions enabled (10 years). Administrator guard is active.':'Session lifetime restored to the WordPress default (14 days). Administrator guard removed.'];
         }
         $uid=(int)($post['user_id']??0);
         $tok=(string)($post['token']??'');
@@ -24854,6 +24981,109 @@ body.term-standalone .term-win{position:fixed;inset:0}
 .wfc-choose .pie-site-dir{font-size:12.5px}
 .wfc-choose .pie-site-missing{display:block;font-size:11px;color:var(--amber);margin-top:3px}
 .wfc-sitebar .pie-site-badge{width:auto}
+
+/* ══════════════════════════════════════════════════════════════════════
+   CODE EDITOR
+   The editor markup/JS was present without its stylesheet, so every inline
+   SVG fell back to the 300x150 default ("huge logos") and the textarea had no
+   usable size. This block restores the whole editor layout.
+   ══════════════════════════════════════════════════════════════════════ */
+.ed-card{display:flex;flex-direction:column;min-height:calc(100vh - 150px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.ed-head{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--panel);flex-wrap:wrap}
+.ed-document-tab{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 220px}
+.ed-file-glyph{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:9px;background:rgba(133,137,140,.12);color:var(--link)}
+.ed-card svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.ed-file-glyph svg{width:18px;height:18px}
+.ed-file-glyph svg text{font-size:7px;font-weight:800;fill:currentColor;stroke:none}
+.ed-document-labels{min-width:0}
+.ed-fname{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:700;color:var(--t1)}
+.ed-file-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-tab-dirty{display:none;width:7px;height:7px;border-radius:50%;background:var(--amber);flex-shrink:0}
+.ed-tab-dirty.show{display:block}
+.ed-file-subline{display:flex;align-items:center;gap:5px;margin-top:2px;font-size:10.5px;color:var(--t3);white-space:nowrap;overflow:hidden}
+.ed-file-subline svg{width:11px;height:11px}
+.ed-head-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
+.ed-meta-wrap{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--t3);white-space:nowrap}
+.ed-meta-wrap svg{width:12px;height:12px}
+.ed-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 10px;background:var(--raised);border-bottom:1px solid var(--border)}
+.ed-tools-group{display:flex;align-items:center;gap:4px;min-width:0}
+.ed-search-group{flex:1 1 320px}
+.ed-search-field{display:flex;align-items:center;gap:4px;height:27px;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--surf)}
+.ed-search-field svg{width:12px;height:12px;color:var(--t3)}
+.ed-search-field .inp{width:112px;height:100%;padding:0;border:0;background:transparent;font-size:11px;box-shadow:none}
+.ed-tools .ed-tool-btn{height:27px;padding-top:0;padding-bottom:0}
+.ed-tools-divider{width:1px;height:20px;background:var(--border);flex-shrink:0}
+.ed-tools-spacer{flex:1 1 auto;min-width:4px}
+.ed-language-wrap{display:flex;align-items:center;gap:4px;height:27px;padding:0 6px;border:1px solid var(--border);border-radius:7px;background:var(--surf)}
+.ed-language-wrap>svg{width:12px;height:12px;color:var(--t3)}
+.ed-language{width:118px;height:100%;padding:0 2px!important;border:0!important;background:transparent!important;font-size:10.5px!important;box-shadow:none!important}
+.ed-font-tools{display:flex;align-items:center;gap:3px}
+.ed-font-readout{min-width:38px;text-align:center;font:10px 'JetBrains Mono',monospace;color:var(--t3)}
+.ed-dirty{display:none;align-items:center;gap:4px;font-size:10.5px;color:var(--amber)}
+.ed-dirty.show{display:inline-flex}
+.ed-dirty svg{width:11px;height:11px}
+.ed-tool-btn.is-active{background:rgba(133,137,140,.18);color:var(--link);border-color:rgba(133,137,140,.4)}
+.ed-wrap{position:relative;flex:1 1 auto;min-height:420px;background:var(--surf);overflow:hidden}
+#editorTA{display:block;width:100%;height:100%;min-height:420px;margin:0;padding:12px 14px;border:0;outline:0;resize:none;background:var(--surf);color:var(--t1);font:14px/1.65 'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:4;white-space:pre;overflow:auto;caret-color:var(--link)}
+.ed-standalone{position:absolute;inset:0;display:flex;overflow:hidden;background:var(--surf);font:14px/1.65 'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+.ed-standalone-gutter{position:relative;width:54px;flex:0 0 54px;overflow:hidden;border-right:1px solid var(--border);background:var(--panel);color:var(--t3);text-align:right;user-select:none}
+.ed-line-numbers{position:absolute;inset:0;padding:12px 9px 12px 0;white-space:pre;will-change:transform;font-size:inherit;line-height:inherit}
+.ed-current-gutter-line{position:absolute;left:0;right:0;top:12px;height:1.65em;background:rgba(133,137,140,.10);border-right:2px solid var(--link);pointer-events:none;will-change:transform}
+.ed-standalone-surface{position:relative;flex:1 1 auto;min-width:0;overflow:hidden}
+.ed-standalone-highlight{position:absolute;inset:0;margin:0;padding:12px 14px;overflow:hidden;pointer-events:none;white-space:pre;color:var(--t1);will-change:transform}
+.ed-standalone-highlight code{position:relative;z-index:1;font:inherit;background:none;padding:0}
+.ed-current-line{position:absolute;left:0;right:0;top:12px;height:1.65em;background:rgba(133,137,140,.08);pointer-events:none;z-index:0;will-change:transform}
+.standalone-ready #editorTA{position:absolute;inset:0;z-index:2;width:100%;height:100%;min-height:0;padding:12px 14px;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--t1);border:0;outline:0;resize:none;font:inherit;line-height:inherit;white-space:pre;overflow:auto;tab-size:4}
+.standalone-ready #editorTA::selection{background:rgba(201,198,194,.28);color:transparent;-webkit-text-fill-color:transparent}
+.standalone-wrap #editorTA,.standalone-wrap .ed-standalone-highlight{white-space:pre-wrap;overflow-wrap:break-word}
+.ed-completion-menu{position:absolute;z-index:6;display:none;min-width:210px;max-width:min(360px,90%);max-height:240px;overflow:auto;padding:4px;border:1px solid var(--border2);border-radius:9px;background:var(--surf);box-shadow:0 18px 44px rgba(0,0,0,.46)}
+.ed-completion-menu.show{display:block}
+.ed-completion-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--t1);font:11.5px 'JetBrains Mono',ui-monospace,monospace;text-align:left;cursor:pointer}
+.ed-completion-menu button:hover,.ed-completion-menu button[aria-selected="true"]{background:var(--hov)}
+.ed-completion-name{font-weight:700;white-space:nowrap}
+.ed-completion-detail{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--t3)}
+.ed-completion-kind{flex-shrink:0;padding:1px 4px;border:1px solid var(--border);border-radius:5px;font-size:8.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--t3)}
+.standalone-ready .ed-status-language{color:var(--t2)}
+.ed-status{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 12px;border-top:1px solid var(--border);background:var(--panel);font-size:10.5px;color:var(--t3)}
+.ed-status-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.ed-status-chip{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ed-status-chip svg{width:11px;height:11px}
+.ed-status-separator{width:1px;height:12px;background:var(--border)}
+.ed-diagnostics{color:var(--t3)}
+.ed-selection-count:empty{display:none}
+.ed-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--border);background:var(--panel)}
+.ed-hint{font-size:10.5px;color:var(--t3)}
+.ed-hint kbd{display:inline-block;padding:1px 4px;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;background:var(--raised);font:9.5px 'JetBrains Mono',monospace;color:var(--t2)}
+.ed-footer-actions{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tok-comment{color:#6b7280;font-style:italic}
+.tok-string{color:#a7d8a0}
+.tok-keyword{color:#c792ea}
+.tok-number{color:#f78c6c}
+.tok-variable{color:#82aaff}
+.tok-tag{color:#f07178}
+.tok-function{color:#82aaff}
+.tok-type{color:#ffcb6b}
+.tok-operator{color:#89ddff}
+.tok-property{color:#80cbc4}
+.tok-bracket-match{background:rgba(255,203,107,.24);border-radius:2px}
+.ed-standalone[data-theme="light"]{background:#fbfbfa;color:#1f2937}
+.ed-standalone[data-theme="light"] .ed-standalone-gutter{background:#f2f2f0;color:#8a8d8f}
+.ed-standalone[data-theme="light"] .ed-current-gutter-line{background:rgba(100,116,139,.10);border-right-color:#64748b}
+.ed-standalone[data-theme="light"] .ed-current-line{background:rgba(100,116,139,.07)}
+.ed-standalone[data-theme="light"] .ed-standalone-highlight{color:#1f2937}
+.ed-standalone[data-theme="light"] .tok-comment{color:#8a9199}
+.ed-standalone[data-theme="light"] .tok-string{color:#2e7d32}
+.ed-standalone[data-theme="light"] .tok-keyword{color:#7b3fb5}
+.ed-standalone[data-theme="light"] .tok-number{color:#b35a00}
+.ed-standalone[data-theme="light"] .tok-variable{color:#1d4ed8}
+.ed-standalone[data-theme="light"] .tok-tag{color:#b91c1c}
+.ed-standalone[data-theme="light"] .tok-function{color:#1d4ed8}
+.ed-standalone[data-theme="light"] .tok-type{color:#a16207}
+.ed-standalone[data-theme="light"] .tok-operator{color:#0e7490}
+.ed-standalone[data-theme="light"] .tok-property{color:#0f766e}
+.ed-card:fullscreen{min-height:100vh;border-radius:0;border:0}
+.ed-card:fullscreen .ed-wrap{min-height:0}
+@media(max-width:720px){.ed-tool-label{display:none}.ed-search-group{flex-basis:100%}.ed-search-field{flex:1 1 auto}.ed-search-field .inp{width:100%}.ed-status{font-size:10px}.ed-status-separator{display:none}}
 </style>
 </head>
 <body class="<?=$terminalStandalone?'term-standalone':''?>">
