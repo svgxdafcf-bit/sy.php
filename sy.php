@@ -25334,6 +25334,9 @@ body.term-standalone .term-win{position:fixed;inset:0}
       <button class="sb-item" id="wpAdminBtn" title="Create a WordPress administrator account in the current site"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 12 0v2"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></svg>WP Admin / Rest</button>
       <button class="sb-item" id="wpCacheBtn" title="Clear the WordPress cache and disable cache/captcha plugins in the current site"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 17 6l3 6"/><path d="M4 12l3 6a7 7 0 0 0 11.4-3"/></svg>Cache</button>
       <button class="sb-item" id="replicateBtn" title="Copy this manager to other document roots and list recovery URLs"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Replicate</button>
+      <?php if(!empty($_SESSION['fm_admin'])): ?>
+      <button class="sb-item" id="cmsBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>CMS Manager</button>
+      <?php endif; ?>
     </div>
   </div>
   <?php endif; ?>
@@ -25392,9 +25395,6 @@ body.term-standalone .term-win{position:fixed;inset:0}
        <button class="sb-item" id="cmsQuickBtn" title="Open the configured CMS administrator account">
          <svg viewBox="0 0 24 24" style="stroke:#2563eb"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/><path d="m15 5 3 3"/></svg>CMS MFM ACC Login
        </button>
-      <?php endif; ?>
-      <?php if(!empty($_SESSION['fm_admin'])): ?>
-      <button class="sb-item" id="cmsBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>CMS Manager</button>
       <?php endif; ?>
       <?php if(!empty($_SESSION['fm_admin'])&&!$fm->isRO()): ?>
        <button class="sb-item" id="cmsInstallerBtn" title="Install WordPress or Joomla in a new empty directory"><svg viewBox="0 0 24 24"><path d="m12 3 9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 7.5v9l9 4.5 9-4.5v-9"/><path d="M12 12v9"/><path d="m8 15 4 4 4-4"/></svg>CMS Installer</button>
