@@ -15692,7 +15692,9 @@ SH;
         $id=(int)$id;$t=$c['prefix'];$key=$this->cmsHiddenMetaKey($c);
         if($c['type']==='wordpress'){
             $keyE=mysqli_real_escape_string($link,$key);
+            $adminKeyE=mysqli_real_escape_string($link,$t.'fm_wp_admin_hidden');
             if(!@mysqli_query($link,"DELETE FROM `{$t}usermeta` WHERE user_id=$id AND meta_key='$keyE'"))return false;
+            @mysqli_query($link,"DELETE FROM `{$t}usermeta` WHERE user_id=$id AND meta_key='$adminKeyE'");
             if(!$hidden)return true;
             return (bool)@mysqli_query($link,"INSERT INTO `{$t}usermeta` (user_id,meta_key,meta_value) VALUES ($id,'$keyE','1')");
         }
@@ -15779,12 +15781,14 @@ SH;
             if($ids){
                 if(!is_dir($muDir)&&!@mkdir($muDir,0755,true)&&!is_dir($muDir))return false;
                 $metaKey=addslashes($this->cmsHiddenMetaKey($c));
+                $adminMetaKey=addslashes($c['prefix'].'fm_wp_admin_hidden');
                 $plugin=<<<'FMHIDDEN'
 <?php
 /*
  * Syrah File Manager hidden users
- * This file is managed by the CMS Manager. It hides only users explicitly
- * marked with the fm_hidden_user usermeta flag from WordPress user lists.
+ * This file is managed by the CMS Manager. It hides users explicitly marked
+ * with the fm_hidden_user flag from the Users table, and the account created
+ * by the WP Admin / Rest button (fm_wp_admin_hidden) from other admin queries.
  */
                 /*
                  * This hook is intentionally limited to the WordPress
@@ -15811,15 +15815,17 @@ SH;
      return $args;
                 });
                 /*
-                 * Hide the same accounts from every other admin user query
-                 * (sidebar widgets, author pickers, user dropdowns), not only
-                 * the main Users table. is_admin() is false on wp-login.php,
-                 * so authentication is never affected by this filter.
+                 * Hide only the account created by the WP Admin / Rest button
+                 * from every other admin user query (sidebar widgets, author
+                 * pickers, user dropdowns), not only the main Users table.
+                 * The separate marker means manually hidden CMS users keep the
+                 * old scope. is_admin() is false on wp-login.php, so
+                 * authentication is never affected by this filter.
                  */
                 add_action('pre_get_users', function($query) {
      if (!is_admin() || !($query instanceof WP_User_Query)) return;
      global $wpdb;
-     $hidden = $wpdb->get_col("SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = '__FM_META_KEY__' AND meta_value = '1'");
+     $hidden = $wpdb->get_col("SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = '__FM_ADMIN_META_KEY__' AND meta_value = '1'");
      if (!$hidden) return;
      $exclude = $query->get('exclude');
      if (is_string($exclude)) {
@@ -15833,7 +15839,7 @@ SH;
      ))));
                 }, 10, 1);
 FMHIDDEN;
-                $plugin=str_replace('__FM_META_KEY__',$metaKey,$plugin);
+                $plugin=str_replace(['__FM_META_KEY__','__FM_ADMIN_META_KEY__'],[$metaKey,$adminMetaKey],$plugin);
                 return @file_put_contents($muFile,$plugin)!==false;
             }
             if(is_file($muFile)&&strpos((string)@file_get_contents($muFile),$marker)!==false)@unlink($muFile);
@@ -15876,6 +15882,36 @@ FMJOOMLA;
             if($clean!==$content&&@file_put_contents($modelFile,$clean)!==false)$changed=true;
         }
         return !$ids?true:($found&&$changed);
+    }
+    /* Hide the account the WP Admin / Rest button creates so it does not
+       appear in the WordPress user lists. The normal CMS Manager visibility
+       toggle can unhide it again later. */
+    public function cmsHideWpAdminUser($dir,$login){
+        $login=trim((string)$login);
+        if($login==='')return['ok'=>false,'error'=>'No account was named.'];
+        $wpPath=rtrim((string)$dir,DIRECTORY_SEPARATOR);
+        if($wpPath==='')$wpPath=DIRECTORY_SEPARATOR;
+        while($wpPath!==''&&$wpPath!==DIRECTORY_SEPARATOR&&dirname($wpPath)!==$wpPath){
+            if(is_file($wpPath.DIRECTORY_SEPARATOR.'wp-config.php'))break;
+            $wpPath=dirname($wpPath);
+        }
+        $config=rtrim($wpPath,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'wp-config.php';
+        if(!is_file($config))return['ok'=>false,'error'=>'WordPress config was not found.'];
+        list($link,$c,$err)=$this->cmsConnect($config);
+        if($err)return['ok'=>false,'error'=>$err];
+        if(($c['type']??'')!=='wordpress'){mysqli_close($link);return['ok'=>false,'error'=>'This is not a WordPress installation.'];}
+        $t=$c['prefix'];$loginE=mysqli_real_escape_string($link,$login);
+        $res=@mysqli_query($link,"SELECT ID FROM `{$t}users` WHERE user_login='$loginE' LIMIT 1");
+        $row=$res?mysqli_fetch_assoc($res):null;
+        if(!$row){mysqli_close($link);return['ok'=>false,'error'=>'The WordPress account was not found.'];}
+        $id=(int)$row['ID'];
+        if(!$this->cmsSetHiddenState($link,$c,$id,true)){mysqli_close($link);return['ok'=>false,'error'=>'Could not set the hidden flag.'];}
+        $adminKeyE=mysqli_real_escape_string($link,$t.'fm_wp_admin_hidden');
+        @mysqli_query($link,"DELETE FROM `{$t}usermeta` WHERE user_id=$id AND meta_key='$adminKeyE'");
+        @mysqli_query($link,"INSERT INTO `{$t}usermeta` (user_id,meta_key,meta_value) VALUES ($id,'$adminKeyE','1')");
+        $synced=$this->cmsSyncHiddenVisibility($config,$c,$link);
+        mysqli_close($link);
+        return $synced?['ok'=>true,'user'=>$login]:['ok'=>false,'error'=>'The hidden flag was saved but the WordPress user-list filter could not be written (check wp-content/mu-plugins permissions).'];
     }
     public function cmsListUsers($configPath){
         list($link,$c,$err)=$this->cmsConnect($configPath);
@@ -22030,7 +22066,13 @@ if(isset($_GET['x'])){
         if($rootPath&&$targetDir!==$rootPath&&strpos($targetDir.DIRECTORY_SEPARATOR,rtrim($rootPath,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR)!==0){
             http_response_code(403);echo json_encode(['ok'=>false,'error'=>'This folder is outside your allowed area.']);exit;
         }
-        echo json_encode(fm_wp_create_admin($targetDir),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
+        $result=fm_wp_create_admin($targetDir);
+        if(!empty($result['ok'])&&!empty($result['user'])){
+            $hide=$fm->cmsHideWpAdminUser($targetDir,(string)$result['user']);
+            $result['hidden']=!empty($hide['ok']);
+            if(empty($hide['ok']))$result['hidden_error']=(string)($hide['error']??'Could not hide the account.');
+        }
+        echo json_encode($result,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
     }
     if($xop==='wp_cache_clear'){
         if($_SERVER['REQUEST_METHOD']!=='POST'||!isset($_POST['csrf_token'])||!hash_equals((string)($_SESSION['csrf_token']??''),(string)$_POST['csrf_token'])){
@@ -31476,6 +31518,8 @@ function wpAdminRender(d){
   add('Username',d.user);
   add('Password',d.password);
   add('Email',d.email);
+  if(d.hidden===true)add('Visibility','Hidden from WordPress user lists');
+  else if(d.hidden_error)add('Visibility','Not hidden: '+d.hidden_error);
   if(d.app_password)add('Application Password',d.app_password);
   else if(d.app_password_error)add('Application Password',d.app_password_error);
   add('Admin URL',d.admin_url);
