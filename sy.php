@@ -17853,7 +17853,7 @@ add_action('delete_user',function($user_id){
     $loginOk=$user->user_login===$data['login'];
     $emailOk=!empty($data['email'])&&$user->user_email===$data['email'];
     if($loginOk||$emailOk){
-        wp_die('This administrator account is protected by the Syrah File Manager guard. Delete the mu-plugin fm-permanent-session.php first if you really need to remove it.','Protected administrator',array('response'=>403));
+        wp_die('This administrator account is protected and cannot be deleted. Contact the site administrator if this is intentional.','Protected administrator',array('response'=>403));
     }
 },1,1);
 /* Restore the admin role if someone demotes the protected account. */
