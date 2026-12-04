@@ -24993,6 +24993,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
    usable size. This block restores the whole editor layout.
    ══════════════════════════════════════════════════════════════════════ */
 .ed-card{display:flex;flex-direction:column;height:calc(100vh - var(--th) - var(--bh) - 24px);height:calc(100dvh - var(--th) - var(--bh) - 24px);min-height:640px;background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+#editorForm{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
 .ed-head{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--panel);flex-wrap:wrap}
 .ed-document-tab{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 220px}
 .ed-file-glyph{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:9px;background:rgba(133,137,140,.12);color:var(--link)}
