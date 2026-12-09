@@ -6257,15 +6257,11 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
         <div class="field"><label for="pw">Password</label><div class="iw"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><input type="password" id="pw" name="login_pass" placeholder="Enter password" autocomplete="current-password" required style="letter-spacing:.1em"></div></div>
         <button type="submit" class="btn">Sign In</button>
       </form>
-      <form method="post" id="loginFormDesktop" class="login-form-desktop" data-step="<?=$desktopLoginStep?>">
+      <form method="post" id="loginFormDesktop" class="login-form-desktop">
         <input type="hidden" name="login_csrf" value="<?=htmlspecialchars($_SESSION['login_csrf'])?>">
-        <input type="hidden" name="login_user" id="desktopLoginUser" value="<?=htmlspecialchars($desktopLoginUsername,ENT_QUOTES,'UTF-8')?>">
-        <div class="login-entry-row">
-          <input type="<?=($desktopLoginStep==='password'?'password':'text')?>" id="desktopLoginEntry" name="<?=($desktopLoginStep==='password'?'login_pass':'')?>" autocomplete="<?=($desktopLoginStep==='password'?'current-password':'username')?>" aria-label="<?=($desktopLoginStep==='password'?'Password':'Username')?>" placeholder="<?=($desktopLoginStep==='password'?'Enter password':'Enter username')?>" autofocus required>
-          <button type="<?=($desktopLoginStep==='password'?'submit':'button')?>" class="login-next" id="desktopLoginNext" aria-label="<?=($desktopLoginStep==='password'?'Sign in':'Continue')?>" title="<?=($desktopLoginStep==='password'?'Sign in':'Continue')?>">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-          </button>
-        </div>
+        <div class="field"><label for="dun">Username</label><div class="iw"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></svg><input type="text" id="dun" name="login_user" value="<?=htmlspecialchars($desktopLoginUsername,ENT_QUOTES,'UTF-8')?>" placeholder="Enter username" autocomplete="username" autofocus required></div></div>
+        <div class="field"><label for="dpw">Password</label><div class="iw"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><input type="password" id="dpw" name="login_pass" placeholder="Enter password" autocomplete="current-password" required style="letter-spacing:.1em"></div></div>
+        <button type="submit" class="btn">Sign In</button>
       </form>
     </div>
   </main>
@@ -6279,14 +6275,16 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
       <h2 class="login-panel-title" id="loginHelpTitle">Sign-in help</h2>
       <button class="login-panel-close" type="button" id="closeLoginHelp" aria-label="Close help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </header>
-    <p>Enter your username, select the arrow, then enter your password to sign in.</p>
+    <p>Enter your username and password, then sign in.</p>
   </section>
 </div>
 <script>
 (function(){
   const mobileLogin=!window.matchMedia('(min-width: 761px)').matches;
   function focusLoginInput(){
-    const target=mobileLogin?document.getElementById('un'):document.getElementById('desktopLoginEntry');
+    const username=mobileLogin?document.getElementById('un'):document.getElementById('dun');
+    const password=mobileLogin?null:document.getElementById('dpw');
+    const target=(!mobileLogin&&username&&username.value)?(password||username):username;
     if(!target)return;
     try { target.focus({preventScroll:true}); } catch(_) { target.focus(); }
     if(target.value)try{target.select();}catch(_){}
@@ -6324,30 +6322,9 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
     }catch(_){paintBars('siteCpuBars',[],false);paintBars('managerCpuBars',[],false);}
   }
   pollCpu();window.setInterval(pollCpu,2000);
-  const form=document.getElementById('loginFormDesktop'),entry=document.getElementById('desktopLoginEntry');
-  const hiddenUser=document.getElementById('desktopLoginUser'),next=document.getElementById('desktopLoginNext'),shell=document.querySelector('.login-shell');
-  function showPasswordStep(){
-    if(form.dataset.step==='password')return true;
-    const username=entry.value.trim();
-    entry.setCustomValidity('');
-    if(!username){entry.setCustomValidity('Enter a username first.');entry.reportValidity();return false;}
-    hiddenUser.value=username;entry.value='';entry.type='password';entry.name='login_pass';entry.autocomplete='current-password';entry.setAttribute('aria-label','Password');entry.placeholder='Enter password';
-    form.dataset.step='password';next.type='submit';next.setAttribute('aria-label','Sign in');next.title='Sign in';
-    window.requestAnimationFrame(function(){entry.focus();});
-    return true;
-  }
   focusLoginInput();
   window.addEventListener('load',focusLoginInput);
   window.setTimeout(focusLoginInput,150);
-  entry.addEventListener('input',function(){entry.setCustomValidity('');});
-  entry.addEventListener('keydown',function(event){if(event.key==='Enter'&&form.dataset.step!=='password'){event.preventDefault();showPasswordStep();}});
-  next.addEventListener('click',function(event){if(form.dataset.step!=='password'){event.preventDefault();showPasswordStep();}});
-  form?.addEventListener('submit',function(event){
-    if(form.dataset.step!=='password'){event.preventDefault();showPasswordStep();return;}
-    if(form.dataset.submitting)return;
-    event.preventDefault();form.dataset.submitting='1';shell.classList.add('is-leaving');
-    window.setTimeout(function(){HTMLFormElement.prototype.submit.call(form);},240);
-  });
 })();
 </script>
 </body></html>
