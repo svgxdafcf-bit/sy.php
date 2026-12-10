@@ -23621,68 +23621,6 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 /* ══ ALERTS ══ */
 .alerts{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 .alert{display:flex;align-items:center;gap:9px;padding:9px 12px;border-radius:var(--r);font-size:13px;border:1px solid transparent;animation:alertIn .3s var(--spring) both}
-.guardian-update-card{position:relative;isolation:isolate;overflow:hidden;display:block;margin:0 0 14px;padding:20px 22px;border:1px solid rgba(251,191,36,.48);border-radius:18px;color:#fde68a;background:radial-gradient(560px 190px at 6% -25%,rgba(251,191,36,.30),rgba(251,191,36,0) 62%),radial-gradient(500px 220px at 98% -35%,rgba(249,115,22,.22),rgba(249,115,22,0) 62%),linear-gradient(135deg,rgba(120,72,10,.44),rgba(62,36,8,.34) 48%,rgba(22,17,7,.58));box-shadow:0 18px 42px rgba(0,0,0,.34),0 10px 28px rgba(245,158,11,.14),inset 0 1px 0 rgba(255,255,255,.11),inset 0 0 0 1px rgba(255,255,255,.03);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);animation:guardianUpdateIn .45s cubic-bezier(.22,1.25,.36,1) both}
-.guardian-update-card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,rgba(251,191,36,0),#fbbf24 28%,#f97316 55%,#fde68a 78%,rgba(253,230,138,0));opacity:.95}
-.guardian-update-card::after{content:"";position:absolute;top:-90px;right:-50px;width:250px;height:250px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.22),rgba(251,191,36,0) 68%);pointer-events:none;z-index:-1}
-.guardian-update-card .guardian-update-top{display:flex;align-items:center;gap:16px}
-.guardian-update-card .guardian-update-icon{position:relative;width:52px;height:52px;display:grid;place-items:center;flex:0 0 52px;border-radius:16px;background:linear-gradient(145deg,#fde68a,#f59e0b 55%,#ea580c);color:#451a03;box-shadow:0 12px 26px rgba(245,158,11,.35),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -8px 16px rgba(120,53,15,.25);animation:guardianIconFloat 3.2s ease-in-out infinite}
-.guardian-update-card .guardian-update-icon::after{content:"";position:absolute;inset:-6px;border:1px solid rgba(251,191,36,.35);border-radius:20px;animation:guardianIconRing 2.6s ease-out infinite;pointer-events:none}
-.guardian-update-card .guardian-update-icon svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
-.guardian-update-card .guardian-update-copy{min-width:0;flex:1}
-.guardian-update-card .guardian-update-heading{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:5px}
-.guardian-update-card .guardian-update-title{font-size:17px;font-weight:850;letter-spacing:-.02em;color:#fef3c7;text-shadow:0 2px 14px rgba(245,158,11,.25)}
-.guardian-update-card .guardian-update-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:linear-gradient(135deg,#fde68a,#fbbf24);color:#451a03;font-size:9.5px;font-weight:850;letter-spacing:.11em;text-transform:uppercase;box-shadow:0 6px 16px rgba(245,158,11,.30),inset 0 1px 0 rgba(255,255,255,.65)}
-.guardian-update-card .guardian-update-badge-dot{width:6px;height:6px;border-radius:50%;background:#b45309;animation:guardianBadgePulse 1.6s ease-in-out infinite}
-.guardian-update-card .guardian-update-text{font-size:12.5px;line-height:1.65;color:rgba(254,243,199,.86);max-width:720px}
-.guardian-update-card .guardian-update-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
-.guardian-update-card .guardian-update-actions .btn{white-space:nowrap}
-.guardian-update-card .guardian-update-install{height:38px;padding:0 17px;border:1px solid rgba(255,255,255,.38);border-radius:999px;background:linear-gradient(135deg,#fde68a,#fbbf24 48%,#f97316);color:#3d1e02;font-size:12.5px;font-weight:800;box-shadow:0 12px 24px rgba(245,158,11,.30),inset 0 1px 0 rgba(255,255,255,.65),inset 0 -7px 14px rgba(146,64,14,.22)}
-.guardian-update-card .guardian-update-install svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.guardian-update-card .guardian-update-install:hover{background:linear-gradient(135deg,#fef3c7,#fcd34d 48%,#fb923c);color:#3d1e02;transform:translateY(-1px);box-shadow:0 16px 30px rgba(245,158,11,.38),inset 0 1px 0 rgba(255,255,255,.7),inset 0 -7px 14px rgba(146,64,14,.20)}
-.guardian-update-card .guardian-update-install:active{transform:scale(.97)}
-.guardian-update-card .alert-x{align-self:center;width:32px;height:32px;min-width:32px;display:grid;place-items:center;padding:0;margin-left:0;border:1px solid rgba(255,255,255,.12);border-radius:50%;background:rgba(255,255,255,.07);color:#fde68a;opacity:.9}
-.guardian-update-card .alert-x:hover{background:rgba(255,255,255,.15);opacity:1;transform:rotate(90deg) scale(1.05)}
-.guardian-update-card .alert-x svg{width:14px;height:14px}
-.guardian-update-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 0;padding-top:16px;border-top:1px solid rgba(251,191,36,.20)}
-.guardian-update-detail{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 12px;border:1px solid rgba(251,191,36,.24);border-radius:13px;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(0,0,0,.14));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.guardian-update-detail-icon{width:30px;height:30px;min-width:30px;display:grid;place-items:center;border-radius:10px;background:rgba(251,191,36,.15);color:#fcd34d}
-.guardian-update-detail-icon svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.guardian-update-detail-label{font-size:9.5px;font-weight:750;text-transform:uppercase;letter-spacing:.09em;color:rgba(254,243,199,.62);margin-bottom:3px}
-.guardian-update-detail-value{font-size:12.5px;font-weight:800;color:#ffed9b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.guardian-update-auto{margin-top:12px;padding:9px 12px;border:1px dashed var(--border);border-radius:10px;background:rgba(148,163,184,.06);font-size:11.5px;line-height:1.5;color:var(--t2)}
-.guardian-update-auto:empty{display:none}
-/* Slim update banner: one short row plus one inline detail line, so it
-   takes as little vertical space as possible above the file list. */
-.guardian-update-card{padding:6px 9px;margin:0 0 6px;border-radius:9px}
-.guardian-update-card::before{height:2px}
-.guardian-update-card::after{display:none}
-.guardian-update-card .guardian-update-top{gap:7px;align-items:center}
-.guardian-update-card .guardian-update-icon{width:22px;height:22px;flex:0 0 22px;border-radius:7px;animation:none}
-.guardian-update-card .guardian-update-icon::after{display:none}
-.guardian-update-card .guardian-update-icon svg{width:12px;height:12px;stroke-width:2}
-.guardian-update-card .guardian-update-heading{gap:6px;margin-bottom:0}
-.guardian-update-card .guardian-update-title{font-size:11.5px;font-weight:800;text-shadow:none}
-.guardian-update-card .guardian-update-badge{padding:1px 4px;font-size:6.5px;letter-spacing:.05em}
-.guardian-update-card .guardian-update-badge-dot{width:4px;height:4px}
-.guardian-update-card .guardian-update-text{font-size:9.5px;line-height:1.2;max-width:640px;color:rgba(254,243,199,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.guardian-update-card .guardian-update-actions{gap:5px}
-.guardian-update-card .guardian-update-install{height:24px;padding:0 9px;font-size:10px}
-.guardian-update-card .guardian-update-install svg{width:10px;height:10px}
-.guardian-update-card .alert-x{width:20px;height:20px;min-width:20px}
-.guardian-update-card .alert-x svg{width:9px;height:9px}
-.guardian-update-card .guardian-update-details{display:none}
-.guardian-update-card .guardian-update-detail{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;min-width:0}
-.guardian-update-card .guardian-update-detail+.guardian-update-detail{border-left:1px solid rgba(251,191,36,.16);padding-left:12px}
-.guardian-update-card .guardian-update-detail-icon{display:none}
-.guardian-update-card .guardian-update-detail-label{font-size:8px;letter-spacing:.04em;margin:0}
-.guardian-update-card .guardian-update-detail-value{font-size:9.5px;font-weight:700}
-.guardian-update-card .guardian-update-auto{margin-top:2px;padding:0;border:0;background:none;font-size:9px;line-height:1.2}
-.guardian-update-card .guardian-update-progress{margin-top:8px}
-.guardian-update-card .guardian-update-progress-head{font-size:9.5px;margin-bottom:4px}
-.guardian-update-card .guardian-update-progress-track{height:6px}
-.guardian-update-auto b{color:var(--amber);font-variant-numeric:tabular-nums}
-.guardian-update-install:disabled{opacity:.5;cursor:not-allowed;filter:grayscale(.35)}
-.guardian-update-progress{display:none;margin-top:16px}
 /* ══ COMPACT TOPBAR UPDATE BUTTON ══ */
 .gu-upd-slot{display:flex;align-items:center;flex-shrink:0}
 .fm-update-btn{position:relative}
@@ -23729,26 +23667,7 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 :root[data-theme="light"] .gu-upd-meta b{color:#7c2d12}
 :root[data-theme="light"] .gu-upd-auto{color:#92400e}
 @media(max-width:600px){.gu-upd-btn .gu-upd-label{display:none}.gu-upd-panel{right:-70px}}
-.guardian-update-progress.is-active{display:block}
-.guardian-update-progress-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:7px;font-size:11px;font-weight:700;color:rgba(254,243,199,.85)}
-.guardian-update-progress-head span:last-child{padding:3px 8px;border-radius:999px;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.22)}
-.guardian-update-progress-track{height:9px;overflow:hidden;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.05);box-shadow:inset 0 1px 3px rgba(0,0,0,.45)}
-.guardian-update-progress-bar{position:relative;height:100%;width:8%;overflow:hidden;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#fbbf24,#fde68a);transition:width .35s ease;box-shadow:0 0 16px rgba(251,191,36,.55)}
-.guardian-update-progress-bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 8px,rgba(255,255,255,0) 8px 16px);transform:translateX(-16px);animation:guardianProgressChunks .8s linear infinite}
-@keyframes guardianUpdateIn{from{opacity:0;transform:translateY(-10px) scale(.98);filter:blur(3px)}to{opacity:1;transform:none;filter:blur(0)}}
-@keyframes guardianIconFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
-@keyframes guardianIconRing{0%{opacity:.85;transform:scale(.96)}70%{opacity:0;transform:scale(1.10)}100%{opacity:0;transform:scale(1.10)}}
 @keyframes guardianBadgePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.72)}}
-:root[data-theme="light"] .guardian-update-card{background:radial-gradient(560px 190px at 6% -25%,rgba(251,191,36,.38),rgba(251,191,36,0) 62%),linear-gradient(135deg,#fff7d6,#ffedb5 55%,#fef3c7);color:#92400e;box-shadow:0 18px 38px rgba(146,64,14,.16),inset 0 1px 0 rgba(255,255,255,.8)}
-:root[data-theme="light"] .guardian-update-card .guardian-update-title{color:#78350f;text-shadow:none}
-:root[data-theme="light"] .guardian-update-card .guardian-update-text{color:rgba(120,53,15,.84)}
-:root[data-theme="light"] .guardian-update-detail{background:rgba(255,255,255,.58)}
-:root[data-theme="light"] .guardian-update-detail-value{color:#7c2d12}
-:root[data-theme="light"] .guardian-update-progress-track{background:rgba(120,53,15,.14)}
-@media(max-width:720px){.guardian-update-card{padding:18px 16px;border-radius:16px}.guardian-update-card .guardian-update-top{gap:12px}.guardian-update-card .guardian-update-icon{width:46px;height:46px;flex-basis:46px;border-radius:14px}.guardian-update-card .guardian-update-title{font-size:15.5px}.guardian-update-card .guardian-update-actions{width:100%;margin-left:0}.guardian-update-card .guardian-update-install{flex:1;justify-content:center}.guardian-update-details{grid-template-columns:1fr}}
-@media(prefers-reduced-motion:reduce){.guardian-update-card,.guardian-update-card .guardian-update-icon,.guardian-update-card .guardian-update-badge-dot{animation:none}.guardian-update-card .guardian-update-icon::after{display:none}.guardian-update-progress-bar::after{animation:none}}
-@keyframes guardianProgressChunks{to{transform:translateX(0)}}
-@media(max-width:720px){.guardian-update-card .guardian-update-top{flex-wrap:wrap}.guardian-update-card .guardian-update-actions{width:100%;margin-left:52px}.guardian-update-details{grid-template-columns:1fr}}
 @keyframes alertIn{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
 .alert svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;flex-shrink:0}
 .alert.success{background:rgba(34,197,94,.07);border-color:rgba(34,197,94,.2);color:#86efac}
@@ -27102,6 +27021,25 @@ body.term-standalone .term-win{position:fixed;inset:0}
   </div>
 </div>
 
+<!-- UPDATE FALLBACK MODAL -->
+<div class="mod-ov" id="fmUpdateFallbackOv">
+  <div class="mod mod-md">
+    <div class="mod-head">
+      <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+      <span class="mod-title">Update blocked</span>
+      <button class="btn btn-icon btn-g" id="fmUpdateFallbackClose" aria-label="Close"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="mod-body">
+      <div id="fmUpdateFallbackMsg" style="font-size:12.5px;line-height:1.65;color:var(--t2)"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">
+        <a class="btn btn-p" id="fmUpdateFallbackDownload" href="<?=htmlspecialchars(FM_UPDATE_URL)?>" target="_blank" rel="noopener">Download latest sy.php</a>
+        <button type="button" class="btn btn-g" id="fmUpdateFallbackRetry">Try update again</button>
+      </div>
+      <p style="margin:12px 0 0;font-size:11.5px;line-height:1.6;color:var(--t3)">If the download works in your browser, upload the file over the existing <code>sy.php</code> with cPanel File Manager, FTP/SFTP, or the manager's Upload button. That bypasses the WAF rule that blocks the server-side update request.</p>
+    </div>
+  </div>
+</div>
+
 <!-- SQL MANAGER MODAL -->
 <?php if(!empty($_SESSION['fm_admin'])):?>
 <div class="mod-ov" id="sqlOv">
@@ -27980,6 +27918,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
 <script>
 const CWD  = <?=json_encode($fm->getCwd())?>;
 const FM_MAIN_PATH = <?=json_encode(realpath(__DIR__)?:__DIR__)?>;
+const FM_UPDATE_URL = <?=json_encode(FM_UPDATE_URL)?>;
 const CSRF = <?=json_encode($_SESSION['csrf_token'])?>;
 const FM_UPLOAD_CHUNK_BYTES = <?=fm_upload_chunk_bytes()?>;
 const FM_SSH_TERMINAL_USER = <?=json_encode($sshTerminalUser,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)?>;
@@ -29281,17 +29220,12 @@ function guardianUpdateDateTime(timestamp){
 }
 function guardianShowUpdateNotice(update){
   if(document.getElementById('guardianUpdateNotice'))return;
-  const content=document.getElementById('dropzone');
-  if(!content)return;
   const notice=document.createElement('div');
   notice.id='guardianUpdateNotice';
   notice.className='gu-upd';
   notice.setAttribute('role','status');
-  notice.innerHTML='<svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Guardian found a newer version of File Manager.</span><button type="button" class="btn btn-xs btn-g" style="margin-left:auto" id="guardianOpenUpdate">Review update</button><button type="button" class="alert-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
-  notice.innerHTML='<div class="guardian-update-icon"><svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg></div><div class="guardian-update-copy"><div class="guardian-update-heading"><div class="guardian-update-title">A new File Manager update is available</div><span class="guardian-update-badge"><span class="guardian-update-badge-dot"></span>New release</span></div><div class="guardian-update-text">Review the update details before downloading it. Your current files remain unchanged until you explicitly choose to apply the update.</div></div><div class="guardian-update-actions"><button type="button" class="btn btn-xs btn-g" id="guardianOpenUpdate">Review update</button><button type="button" class="alert-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>';
   const dt=guardianUpdateDateTime(update&&update.release_timestamp);
   const size=Number(update&&update.size||0);
-  notice.innerHTML=`<div class="guardian-update-top"><div class="guardian-update-icon"><svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg></div><div class="guardian-update-copy"><div class="guardian-update-heading"><div class="guardian-update-title">A new File Manager update is available</div><span class="guardian-update-badge"><span class="guardian-update-badge-dot"></span>New release</span></div><div class="guardian-update-text">A newer version is ready. Download and install it when you are ready; your current files stay unchanged until you start the update.</div></div><div class="guardian-update-actions"><button type="button" class="btn btn-xs btn-p guardian-update-install" id="guardianInstallUpdate"><svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m6.8 9.8 5.2 5.2 5.2-5.2"/><path d="M4.5 19.5h15"/></svg>Download &amp; install</button><button type="button" class="alert-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div><div class="guardian-update-details"><div class="guardian-update-detail"><span class="guardian-update-detail-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V9M10 13h4"/></svg></span><div><div class="guardian-update-detail-label">Update size</div><div class="guardian-update-detail-value">${size?formatBytes(size):'Not provided'}</div></div></div><div class="guardian-update-detail"><span class="guardian-update-detail-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span><div><div class="guardian-update-detail-label">Release date</div><div class="guardian-update-detail-value">${dt.date}</div></div></div><div class="guardian-update-detail"><span class="guardian-update-detail-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><div><div class="guardian-update-detail-label">Release time</div><div class="guardian-update-detail-value">${dt.time}</div></div></div></div><div class="guardian-update-auto" id="guardianAutoInstall"></div><div class="guardian-update-progress" id="guardianUpdateProgress"><div class="guardian-update-progress-head"><span id="guardianUpdateProgressText">Preparing update…</span><span id="guardianUpdateProgressPct">8%</span></div><div class="guardian-update-progress-track"><div class="guardian-update-progress-bar" id="guardianUpdateProgressBar"></div></div></div>`;
   notice.innerHTML=`
     <button type="button" class="gu-upd-btn" id="guardianUpdateToggle" aria-haspopup="dialog" aria-expanded="false" title="File Manager update available">
       <svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg>
@@ -29395,6 +29329,24 @@ if(document.getElementById('guardBtn')){
 /* Permanent topbar update button: one click downloads the latest sy.php from
    GitHub, verifies it, replaces the local file and reloads. This is a manual
    action, so it also works when automatic updates are paused in this copy. */
+function fmShowUpdateFallback(status,detail){
+  const box=document.getElementById('fmUpdateFallbackMsg');
+  const code=Number(status)||0;
+  let reason='The server answered with an HTML page instead of JSON.';
+  if(code===403)reason='The hosting WAF or a security rule blocked the update request.';
+  else if(code===502||code===503||code===504)reason='A gateway or proxy timed out while the update was downloading or installing.';
+  else if(code>=500)reason='The server returned an error while processing the update.';
+  if(box){
+    box.innerHTML='<b style="color:#fca5a5">HTTP '+(code||'?')+'</b><br>'+reason;
+    if(detail){const line=document.createElement('div');line.style.cssText='margin-top:6px;color:var(--t3);word-break:break-word';line.textContent=detail;box.appendChild(line);}
+  }
+  const dl=document.getElementById('fmUpdateFallbackDownload');
+  if(dl&&!FM_UPDATE_URL)dl.hidden=true;
+  openMod('fmUpdateFallbackOv');
+}
+document.getElementById('fmUpdateFallbackClose')?.addEventListener('click',()=>closeMod('fmUpdateFallbackOv'));
+document.getElementById('fmUpdateFallbackOv')?.addEventListener('click',e=>{if(e.target.id==='fmUpdateFallbackOv')closeMod('fmUpdateFallbackOv');});
+document.getElementById('fmUpdateFallbackRetry')?.addEventListener('click',()=>{closeMod('fmUpdateFallbackOv');document.getElementById('fmUpdateBtn')?.click();});
 document.getElementById('fmUpdateBtn')?.addEventListener('click',async()=>{
   const btn=document.getElementById('fmUpdateBtn');
   if(!btn||btn.disabled)return;
@@ -29408,8 +29360,14 @@ document.getElementById('fmUpdateBtn')?.addEventListener('click',async()=>{
     const r=await fetch('?x=guardian_check_now',{method:'POST',body:fd,cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
     const text=await r.text();
     let d=null;try{d=JSON.parse(text);}catch(_){}
-    if(!d)throw new Error('Server returned HTTP '+r.status+' instead of JSON (WAF/timeout?).');
-    if(!d.ok||d.error)throw new Error(d.error||'Update failed.');
+    if(!d){
+      fmShowUpdateFallback(r.status,'The response began with: '+text.replace(/\s+/g,' ').slice(0,120));
+      throw new Error('Server returned HTTP '+r.status+' instead of JSON.');
+    }
+    if(!d.ok||d.error){
+      if(r.status>=502)fmShowUpdateFallback(r.status,d.error);
+      throw new Error(d.error||'Update failed.');
+    }
     if(d.changed){btn.classList.remove('has-update');toast('Update installed. Reloading…',3000);setTimeout(()=>location.reload(),900);}
     else toast('Already up to date.',3000);
   }catch(e){toast('Update failed: '+String(e&&e.message||e),8000);}
