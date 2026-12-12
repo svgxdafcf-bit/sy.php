@@ -7702,7 +7702,7 @@ class FileManager {
     public function managerAccount(){
         static $name=null;
         if($name!==null)return $name;
-        if(function_exists('posix_geteuid')){$u=@posix_getpwuid(@posix_geteuid());if($u)return $name=$u['name'];}
+        if(function_exists('posix_geteuid')&&function_exists('posix_getpwuid')){$u=@posix_getpwuid(@posix_geteuid());if($u)return $name=$u['name'];}
         $n=function_exists('get_current_user')?@get_current_user():'';
         return $name=($n!==''?$n:'unknown');
     }
@@ -12384,7 +12384,7 @@ FMGUARD;
                 ['id'=>'joomla','label'=>'Joomla','hint'=>'Every change inside the Joomla installation is performed by Joomla.'],
             ],
             'manager'=>[
-                'user'=>function_exists('posix_geteuid')?(@posix_getpwuid(@posix_geteuid())['name']??null):null,
+                'user'=>(function_exists('posix_geteuid')&&function_exists('posix_getpwuid'))?(@posix_getpwuid(@posix_geteuid())['name']??null):null,
                 'php'=>PHP_SAPI,
                 'root'=>__DIR__,
             ],
@@ -12560,7 +12560,7 @@ FMGUARD;
             ."    \$d=@file_get_contents(\$p);\n"
             ."    \$fmOut(\$d===false?['error'=>'read failed: '.(error_get_last()['message']??'permission denied')]:['ok'=>true,'data'=>base64_encode(\$d),'size'=>strlen(\$d)]);\n"
             ."  case 'ping':\n"
-            ."    \$fmOut(['ok'=>true,'user'=>function_exists('posix_getpwuid')?@posix_getpwuid(@posix_geteuid())['name']:null,'root'=>\$fmRoot]);\n"
+            ."    \$fmOut(['ok'=>true,'user'=>(function_exists('posix_geteuid')&&function_exists('posix_getpwuid'))?@posix_getpwuid(@posix_geteuid())['name']:null,'root'=>\$fmRoot]);\n"
             ."}\n"
             ."\$fmOut(['error'=>'fm bridge: unknown operation'],400);\n";
     }
@@ -12744,7 +12744,7 @@ public function bypassEndpoint($post){
 /* ── facts the panel shows before anything runs ─────────────────────────── */
 private function bpHostFacts(){
     $acct='unknown';
-    if(function_exists('posix_geteuid')){$u=@posix_getpwuid(@posix_geteuid());$acct=$u?$u['name']:'unknown';}
+    if(function_exists('posix_geteuid')&&function_exists('posix_getpwuid')){$u=@posix_getpwuid(@posix_geteuid());$acct=$u?$u['name']:'unknown';}
     $root='none';
     try{
         $r=$this->rootRun(['true']);
@@ -12980,7 +12980,7 @@ private function bpHelperCode($token,$payloadB64){
         ."header('Content-Type: application/json');header('X-Robots-Tag: noindex, nofollow');\n"
         ."\$tok={$t};\$seen=isset(\$_GET['t'])?(string)\$_GET['t']:'';\n"
         ."if(\$seen===''||!hash_equals(\$tok,\$seen)){http_response_code(403);echo json_encode(['ok'=>false,'error'=>'token rejected']);exit;}\n"
-        ."\$me=function_exists('posix_getpwuid')?(@posix_getpwuid(@posix_geteuid())['name']??''):(function_exists('get_current_user')?@get_current_user():'');\n"
+        ."\$me=(function_exists('posix_geteuid')&&function_exists('posix_getpwuid'))?(@posix_getpwuid(@posix_geteuid())['name']??''):(function_exists('get_current_user')?@get_current_user():'');\n"
         ."\$ops=@json_decode((string)@base64_decode(".($p)."),true);\n"
         ."if(isset(\$_GET['cleanup'])){\n"
         ."  \$dir=dirname(__FILE__);\n"
