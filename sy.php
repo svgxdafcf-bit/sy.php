@@ -33,16 +33,6 @@ if(!function_exists('str_contains')){
         return strpos((string)$haystack,(string)$needle)!==false;
     }
 }
-if(!function_exists('array_is_list')){
-    function array_is_list($array){
-        if(!is_array($array))return false;
-        $expected=0;
-        foreach($array as $key=>$_){
-            if($key!==$expected++)return false;
-        }
-        return true;
-    }
-}
 
 /* mbstring is not installed on every shared host. The manager only needs
    these two helpers (breadcrumb shortening and text previews); provide
@@ -1110,26 +1100,7 @@ function fm_vault_sync($content=null,$force=false){
     $vers=@glob($dir.DIRECTORY_SEPARATOR.'manager-*.php');
     if(is_array($vers)){rsort($vers,SORT_STRING);foreach(array_slice($vers,8) as $old)@unlink($old);}
     return true;
-}
-function fm_vault_restore($target=null){
-    $target=$target?:__FILE__;
-    $dir=fm_vault_dir();
-    if($dir===''||!is_dir(dirname($target))||!is_writable(dirname($target)))return false;
-    foreach(fm_vault_candidates($dir) as $f){
-        if(!is_file($f)||@filesize($f)<500)continue;
-        $data=@file_get_contents($f);
-        if(!is_string($data)||$data==='')continue;
-        $data=fm_vault_decode($f,$data);
-        if(!is_string($data)||strlen($data)<500||strpos(ltrim($data),'<?php')!==0)continue;
-        $tmp=$target.'.vault-'.getmypid();
-        if(@file_put_contents($tmp,$data,LOCK_EX)===false)continue;
-        @chmod($tmp,0644);
-        if(@rename($tmp,$target)){@chmod($target,0644);return true;}
-        @unlink($tmp);
-    }
-    return false;
-}
-function fm_guardian_target_url_path(){
+}function fm_guardian_target_url_path(){
     $p=parse_url((string)($_SERVER['SCRIPT_NAME']??''),PHP_URL_PATH);
     if(!$p||$p==='/')$p='/'.basename(__FILE__);
     return '/'.ltrim(str_replace('\\','/',$p),'/');
@@ -5371,12 +5342,7 @@ function fm_user_quota_bytes($u){
     if(!is_array($u))return 0;
     $q=isset($u['quota_bytes'])?(int)$u['quota_bytes']:0;
     return $q>0?$q:0;
-}
-function fm_quota_root($u){
-    $root=is_array($u)&&!empty($u['root'])?realpath($u['root']):realpath(__DIR__);
-    return $root?:__DIR__;
-}
-function fm_tree_bytes($root,$cap=0){
+}function fm_tree_bytes($root,$cap=0){
     $root=realpath($root);if(!$root||!is_dir($root))return 0;
     $total=0;$seen=[];$stack=[$root];
     while($stack){
@@ -5909,88 +5875,7 @@ if(!isset($_GET['share'])&&empty($_SESSION['fm_sys_entry'])&&empty($_COOKIE['fm_
     echo 'Not Found';
     exit;
 }
-fm_response_changer_manager_guard();
-/* Best-effort, same-account CPU sampling for the public desktop login screen.
-   Only aggregate percentages leave PHP; process IDs and command names stay in
-   this session. Hosts that hide procfs or POSIX UIDs report unavailable. */
-function fm_login_cpu_snapshot(){
-    if(!function_exists('posix_geteuid')||!is_readable('/proc/stat'))return null;
-    $procStat=@file_get_contents('/proc/stat');
-    if(!is_string($procStat)||!preg_match('/^cpu\s+([0-9 ]+)/m',$procStat,$cpuMatch))return null;
-    $cpuFields=preg_split('/\s+/',trim($cpuMatch[1]));
-    $totalTicks=0;foreach(array_slice($cpuFields,0,8)as $field)$totalTicks+=(int)$field;
-    if($totalTicks<1)return null;
-    preg_match_all('/^cpu[0-9]+\s/m',$procStat,$cpuMatches);
-    $cores=max(1,count($cpuMatches[0]));
-    $uid=(int)@posix_geteuid();
-    $pids=@scandir('/proc');
-    if(!is_array($pids))return null;
-    $processes=[];$scanned=0;
-    foreach($pids as $pid){
-        if(!ctype_digit($pid)||$pid==='0')continue;
-        if(++$scanned>1500)break;
-        $status=@file_get_contents('/proc/'.$pid.'/status',false,null,0,2048);
-        if(!is_string($status)||!preg_match('/^Uid:\s+(\d+)/m',$status,$uidMatch)||(int)$uidMatch[1]!==$uid)continue;
-        $stat=@file_get_contents('/proc/'.$pid.'/stat',false,null,0,4096);
-        if(!is_string($stat)||($close=strrpos($stat,')'))===false)continue;
-        $parts=preg_split('/\s+/',trim(substr($stat,$close+1)));
-        if(!isset($parts[12]))continue;
-        $processes[(string)$pid]=(int)$parts[11]+(int)$parts[12];
-    }
-    $self=(string)getmypid();
-    if(!isset($processes[$self])){
-        $stat=@file_get_contents('/proc/'.$self.'/stat',false,null,0,4096);
-        if(is_string($stat)&&($close=strrpos($stat,')'))!==false){
-            $parts=preg_split('/\s+/',trim(substr($stat,$close+1)));
-            if(isset($parts[12]))$processes[$self]=(int)$parts[11]+(int)$parts[12];
-        }
-    }
-    return['time'=>microtime(true),'total'=>$totalTicks,'cores'=>$cores,'processes'=>$processes,'self'=>$self];
-}
-if(isset($_GET['x'])&&$_GET['x']==='login_metrics'){
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-    if(!empty($_SESSION['auth'])&&$_SESSION['auth']===true){http_response_code(401);echo json_encode(['available'=>false]);exit;}
-    $csrf=(string)($_POST['login_csrf']??'');
-    if($_SERVER['REQUEST_METHOD']!=='POST'||$csrf===''||!hash_equals((string)($_SESSION['login_csrf']??''),$csrf)){
-        http_response_code(403);echo json_encode(['available'=>false,'reason'=>'security']);exit;
-    }
-    $now=microtime(true);
-    if(!empty($_SESSION['fm_login_metrics_last'])&&($now-(float)$_SESSION['fm_login_metrics_last'])<1.5){
-        http_response_code(429);echo json_encode(['available'=>false,'reason'=>'rate']);exit;
-    }
-    $_SESSION['fm_login_metrics_last']=$now;
-    $current=fm_login_cpu_snapshot();
-    if(!$current){
-        echo json_encode(['available'=>false,'reason'=>'unsupported']);exit;
-    }
-    $previous=$_SESSION['fm_login_metrics_snapshot']??null;
-    $site=[];$manager=[];$sampled=false;
-    if(is_array($previous)&&isset($previous['time'],$previous['total'],$previous['processes'])){
-        $elapsed=$current['time']-(float)$previous['time'];
-        $totalDelta=$current['total']-(int)$previous['total'];
-        if($elapsed>0&&$elapsed<30&&$totalDelta>0){
-            $sampled=true;$managerPids=$_SESSION['fm_login_metrics_manager_pids']??[];
-            $managerPids[]=$current['self'];
-            $managerPids=array_slice(array_values(array_unique(array_map('strval',$managerPids))),-5);
-            foreach($current['processes']as $pid=>$ticks){
-                if(!isset($previous['processes'][$pid]))continue;
-                $delta=$ticks-(int)$previous['processes'][$pid];
-                if($delta<0)continue;
-                $pct=max(0,min(100,($delta/$totalDelta)*$current['cores']*100));
-                $site[]=$pct;
-                if(in_array((string)$pid,$managerPids,true))$manager[]=$pct;
-            }
-            rsort($site,SORT_NUMERIC);rsort($manager,SORT_NUMERIC);
-            $site=array_slice($site,0,5);$manager=array_slice($manager,0,5);
-            $_SESSION['fm_login_metrics_manager_pids']=$managerPids;
-        }
-    }
-    if(!isset($_SESSION['fm_login_metrics_manager_pids']))$_SESSION['fm_login_metrics_manager_pids']=[$current['self']];
-    $_SESSION['fm_login_metrics_snapshot']=['time'=>$current['time'],'total'=>$current['total'],'processes'=>$current['processes']];
-    echo json_encode(['available'=>true,'sampled'=>$sampled,'site'=>$site,'manager'=>$manager],JSON_UNESCAPED_SLASHES);exit;
-}
-/* AJAX endpoints must never fall through to the HTML login page. A session
+fm_response_changer_manager_guard();/* AJAX endpoints must never fall through to the HTML login page. A session
    can expire while a CMS/terminal window is open; return JSON so the browser
    can show the real auth error instead of "Unexpected token <". Also convert
    fatal PHP errors during an API request into JSON diagnostics. */
@@ -6091,7 +5976,7 @@ if(isset($_POST['login_pass'])){
             }
             $_SESSION['fm_force_credential_change']=!empty($_SESSION['fm_admin'])&&fm_user_requires_credential_change($u);
             $_SESSION['fm_wp_auto_login_pending']=in_array('cms',fm_mfm_user_perms($u),true);$_SESSION['fm_login_transition']=true;
-            unset($_SESSION['login_csrf'],$_SESSION['fm_login_metrics_snapshot'],$_SESSION['fm_login_metrics_manager_pids'],$_SESSION['fm_login_metrics_last']);
+            unset($_SESSION['login_csrf']);
             header("Location: ".$scriptName);exit;
         } else {
             if($ok)fm_record_failure($ckey);
@@ -6110,7 +5995,6 @@ if($fmApiRequest&&(!isset($_SESSION['auth'])||$_SESSION['auth']!==true)){
 }
 if(!isset($_SESSION['auth'])||$_SESSION['auth']!==true){ ?>
 <?php
-$desktopLoginStep=!empty($loginError)&&isset($_POST['login_user'])?'password':'username';
 $desktopLoginUsername=isset($_POST['login_user'])?trim((string)$_POST['login_user']):'';
 ?>
 <!DOCTYPE html><html lang="en" data-theme="<?=htmlspecialchars($currentTheme)?>"><head>
@@ -6121,10 +6005,6 @@ $desktopLoginUsername=isset($_POST['login_user'])?trim((string)$_POST['login_use
 *{box-sizing:border-box;margin:0;padding:0}body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;background:#101010;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background-image:radial-gradient(ellipse 80% 60% at 30% 0%,rgba(125,129,132,.045),transparent),radial-gradient(ellipse 60% 50% at 80% 100%,rgba(80,81,77,.028),transparent)}
 .card{width:100%;max-width:360px;background:#161616;border:1px solid rgba(125,129,132,.2);border-radius:20px;padding:16px 30px 22px;backdrop-filter:blur(20px);box-shadow:0 24px 60px rgba(0,0,0,.82),inset 0 1px 0 rgba(243,238,235,.03);animation:up .5s cubic-bezier(.34,1.56,.64,1) both}
 @keyframes up{from{opacity:0;transform:translateY(32px) scale(.96)}to{opacity:1;transform:none}}
-.logo{width:92px;height:92px;margin:0 auto 8px;background:none;border:0;border-radius:0;display:flex;align-items:center;justify-content:center}
-.logo img{width:84px;height:84px;object-fit:contain;border-radius:0}
-h1{text-align:center;font-size:21px;font-weight:700;color:#C9C6C2;margin-bottom:4px;letter-spacing:-.4px}
-.sub{text-align:center;font-size:13px;font-weight:300;color:rgba(216,212,208,.68);margin-bottom:22px}
 .field{margin-bottom:12px}
 label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px}
 .iw{position:relative}
@@ -6137,10 +6017,6 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
 .err{display:flex;align-items:center;gap:10px;padding:12px 14px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:10px;color:#fca5a5;font-size:13px;margin-bottom:18px;animation:shake .4s both}
 @keyframes shake{0%,100%{transform:none}20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
 .err svg{width:16px;height:16px;stroke:#ef4444;fill:none;stroke-width:2;stroke-linecap:round;flex-shrink:0}
-.login-footer-mark{display:none}
-:root{--login-accent-rgb:45,128,213}
-.login-wallpaper,.login-actions,.login-settings-panel,.login-help-panel{display:none}
-@font-face{font-family:'LoginClockTMT';src:url('<?=FM_FONT_TERMINAL?>') format('woff2');font-style:normal;font-weight:400;font-display:swap}
 @media(min-width:761px){
  body{display:block;min-height:100vh;height:100vh;padding:0;overflow:hidden;background:#070b12;isolation:isolate}
   body::before,body::after{content:"";position:fixed;inset:0;pointer-events:none}
@@ -6157,9 +6033,6 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
     50%{background-position:32% 22%,68% 8%,82% 68%,18% 88%,50% 50%}
     100%{background-position:62% 44%,38% 30%,58% 92%,42% 68%,50% 50%}}
   body::after{z-index:2;background:linear-gradient(180deg,rgba(4,10,20,.16),rgba(3,8,17,.30)),radial-gradient(ellipse at center,transparent 18%,rgba(2,7,16,.30) 100%)}
- .login-wallpaper{display:block;position:fixed;inset:0;z-index:1;background-position:center;background-repeat:no-repeat;background-size:cover;filter:blur(2.5px) brightness(.72) saturate(.82);transform:scale(1.025);opacity:0;pointer-events:none;transition:opacity .82s ease,filter .3s ease,transform .3s ease;will-change:opacity}
- .login-wallpaper.is-visible{opacity:1}
- body.login-no-wallpaper-blur .login-wallpaper{filter:brightness(.72) saturate(.82);transform:scale(1.01)}
   .login-shell{position:fixed;inset:0;z-index:3}
   .login-shell::before{content:"";position:absolute;inset:-60px;z-index:0;pointer-events:none;
     background-image:linear-gradient(rgba(96,151,221,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(96,151,221,.055) 1px,transparent 1px);
@@ -6168,84 +6041,22 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
     mask-image:radial-gradient(ellipse 62% 52% at 50% 46%,#000 0%,transparent 76%);
     animation:loginGridDrift 34s linear infinite;will-change:transform}
   @keyframes loginGridDrift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-46px,-46px,0)}}
- .linux-topbar{position:absolute;inset:0 0 auto;height:34px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 18px;background:rgba(3,10,24,.94);border-bottom:1px solid rgba(96,151,221,.14);color:#d9e5f5;font:12px/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;letter-spacing:.035em;box-shadow:0 2px 14px rgba(0,0,0,.2)}
- .linux-date{justify-self:start;align-self:center;color:rgba(203,218,238,.76);white-space:nowrap;font:400 12px/1 'LoginClockTMT',ui-monospace,monospace;letter-spacing:.035em}
- .linux-clock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:rgba(211,225,243,.78);white-space:nowrap;font:400 13px/1 'LoginClockTMT',ui-monospace,monospace;letter-spacing:.045em;font-variant-numeric:tabular-nums}
- .cpu-groups{position:absolute;top:0;right:0;display:flex;align-items:stretch;gap:3px;height:100%}
- .cpu-group{display:flex;align-items:stretch;height:100%}
- .cpu-bars{height:100%;display:flex;align-items:flex-end;gap:2px}
- .cpu-bars i{display:block;width:4px;height:2px;min-height:2px;background:#279bff;opacity:.96}
- .cpu-group.manager .cpu-bars i{background:#25e77b}
- .login-center{position:absolute;inset:34px 0 0;display:grid;place-items:center;padding:16px 20px 28px}
+ .login-center{position:absolute;inset:0;display:grid;place-items:center;padding:16px 20px 28px}
  .card{width:min(360px,calc(100vw - 40px));max-width:360px;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;animation:desktopLoginIn .46s ease-out both}
  @keyframes desktopLoginIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
- .login-logo-mobile{display:none}
- .login-logo-desktop{width:140px;height:140px;margin:0 auto 26px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:rgba(130,174,229,.12);border:0;box-shadow:0 10px 36px rgba(0,0,0,.34),0 0 25px rgba(74,148,232,.16);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px)}
- .login-logo-desktop img{width:86px;height:86px;object-fit:contain;border-radius:50%}
  .login-wordmark-desktop{display:block;margin:0 auto 26px;text-align:center;font:800 46px/1 'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.01em;color:#e8eef7;text-shadow:0 8px 40px rgba(0,0,0,.38)}
  .login-wordmark-mobile{display:none;margin:0 auto 18px;text-align:center;font:800 34px/1 'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.01em;color:#e8eef7}
- .login-footer-mark{display:block;position:absolute;left:50%;bottom:28px;width:58px;height:58px;transform:translateX(-50%);object-fit:contain;opacity:.9;filter:drop-shadow(0 2px 8px rgba(0,0,0,.34))}
- .login-actions{display:flex;position:absolute;right:28px;bottom:28px;z-index:12;gap:9px}
- .login-action{width:42px;height:42px;display:grid;place-items:center;border:1px solid rgba(155,187,225,.2);border-radius:12px;background:rgba(7,15,29,.78);color:#d8e7fa;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:background .16s,border-color .16s,transform .16s}
- .login-action:hover{background:rgba(20,39,66,.9);border-color:rgba(155,187,225,.38);transform:translateY(-2px)}
- .login-action:focus-visible,.login-panel-close:focus-visible,.login-setting-toggle:focus-visible,.wallpaper-tile:focus-visible{outline:2px solid rgba(var(--login-accent-rgb),.95);outline-offset:2px}
- .login-action svg,.login-panel-close svg,.login-setting-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
- .login-settings-panel,.login-help-panel{display:flex;position:absolute;right:28px;bottom:28px;z-index:16;flex-direction:column;border:1px solid rgba(126,158,198,.28);border-radius:16px;background:rgba(5,12,24,.95);color:#edf4ff;box-shadow:0 18px 55px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.055);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);animation:loginPanelIn .2s ease-out both}
- .login-settings-panel[hidden],.login-help-panel[hidden]{display:none!important}
- @keyframes loginPanelIn{from{opacity:0;transform:translateY(7px) scale(.985)}to{opacity:1;transform:none}}
- .login-settings-panel{width:min(360px,calc(100vw - 56px));height:min(404px,calc(100vh - 56px));padding:15px}
- .login-panel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px;margin-bottom:12px}
- .login-panel-title{font-size:13px;font-weight:700;letter-spacing:.025em}
- .login-panel-close{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border:1px solid rgba(160,185,219,.14);border-radius:8px;background:rgba(255,255,255,.055);color:#c7d5e8;cursor:pointer}
- .login-panel-close:hover{background:rgba(255,255,255,.12);color:#fff}
- .login-panel-close svg{width:15px;height:15px}
- .login-settings-toggles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
- .login-setting-toggle{height:40px;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 8px;border:1px solid rgba(177,198,226,.1);border-radius:9px;background:rgba(255,255,255,.075);color:#d6e1f0;font:600 11px/1 'Inter',ui-sans-serif,system-ui,sans-serif;white-space:nowrap;cursor:pointer;transition:background .16s,border-color .16s,color .16s,box-shadow .16s}
- .login-setting-toggle svg{width:16px;height:16px;flex:0 0 16px}
- .login-setting-toggle[aria-pressed="true"]{border-color:rgba(var(--login-accent-rgb),.95);background:rgba(var(--login-accent-rgb),.88);color:#fff;box-shadow:0 3px 14px rgba(var(--login-accent-rgb),.22)}
- .login-setting-toggle:hover{border-color:rgba(var(--login-accent-rgb),.8)}
- .login-wallpaper-heading{margin:0 0 8px;color:rgba(210,224,244,.72);font-size:10px;font-weight:700;letter-spacing:.075em;text-transform:uppercase}
- .wallpaper-gallery{min-height:0;flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:9px;overflow-y:auto;padding:1px 4px 3px 1px;scrollbar-width:thin;scrollbar-color:rgba(148,177,214,.32) transparent}
- .wallpaper-gallery::-webkit-scrollbar{width:4px}
- .wallpaper-gallery::-webkit-scrollbar-thumb{border-radius:4px;background:rgba(148,177,214,.32)}
- .wallpaper-tile{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:87px;padding:0;overflow:hidden;border:1px solid rgba(177,198,226,.16);border-radius:8px;background:rgba(255,255,255,.045);color:#dbe7f7;text-align:left;cursor:pointer;transition:border-color .16s,transform .16s,box-shadow .16s}
- .wallpaper-tile:hover{transform:translateY(-2px);border-color:rgba(var(--login-accent-rgb),.72)}
- .wallpaper-tile[aria-pressed="true"]{border-color:rgba(var(--login-accent-rgb),1);box-shadow:0 0 0 1px rgba(var(--login-accent-rgb),.68)}
-  .wallpaper-tile img{display:block;flex:0 0 64px;width:100%;height:64px;object-fit:cover;object-position:center;opacity:.88;background:#101827}
- .wallpaper-tile:hover img,.wallpaper-tile[aria-pressed="true"] img{opacity:1}
- .wallpaper-tile-name{display:block;overflow:hidden;padding:5px 6px 6px;font:500 9px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}
- .login-settings-status{min-height:13px;margin-top:7px;color:rgba(191,209,234,.55);font-size:9px;line-height:1.35}
- .login-help-panel{width:min(310px,calc(100vw - 56px));padding:15px}
- .login-help-panel p{margin:0 0 10px;color:rgba(219,231,247,.8);font-size:12px;line-height:1.6}
- .login-help-panel p:last-child{margin-bottom:0}
  .login-form-mobile{display:none}
  .login-form-desktop{display:block;width:100%}
- .login-entry-row{width:min(270px,100%);height:38px;margin:0 auto;display:flex;align-items:center;gap:4px;padding:2px;background:rgba(220,236,255,.095);border:1px solid rgba(var(--login-accent-rgb),.3);border-radius:999px;box-shadow:inset 0 1px 5px rgba(0,0,0,.2),0 7px 22px rgba(0,0,0,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:border-color .16s,box-shadow .16s}
- .login-entry-row:focus-within{border-color:rgba(var(--login-accent-rgb),.72);box-shadow:0 0 0 2px rgba(var(--login-accent-rgb),.14),inset 0 1px 5px rgba(0,0,0,.2),0 7px 22px rgba(0,0,0,.16)}
- .login-entry-row input{width:100%;min-width:0;flex:1;height:32px;padding:0 13px;border:0;outline:0;background:transparent;color:#f3f7ff;font:600 13px/1.2 'Inter',ui-sans-serif,system-ui,sans-serif;letter-spacing:.025em}
- .login-entry-row input::placeholder{color:rgba(232,241,255,.78);font-weight:600}
- .login-next{width:29px;height:29px;flex:0 0 29px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(var(--login-accent-rgb),.82);color:#f1f7ff;cursor:pointer}
- .login-next:hover{background:rgba(var(--login-accent-rgb),1)}
- .login-next:focus-visible{outline:2px solid #7bbaff;outline-offset:2px}
- .login-next svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
  .btn{height:43px;margin-top:7px;padding:10px;background:rgba(19,70,127,.67);border:1px solid rgba(161,202,246,.38);border-radius:8px;color:#f4f8ff;font-size:13px;box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 8px 24px rgba(0,0,0,.2);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:background-color .15s,border-color .15s}
  .btn:hover{transform:none;background:rgba(30,97,166,.78);border-color:rgba(185,218,250,.58);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 8px 26px rgba(0,0,0,.24)}
  .btn:active{transform:translateY(1px)}
  .login-shell,.card{transition:opacity .24s ease,filter .24s ease,transform .24s ease}
- .login-shell.is-leaving{opacity:0;filter:blur(5px);transform:scale(1.012);pointer-events:none}
 }
-@media(max-width:760px){.login-shell,.login-center{display:contents}.login-wallpaper,.login-actions,.login-settings-panel,.login-help-panel{display:none!important}.linux-topbar,.login-wordmark-desktop,.login-form-desktop{display:none}.login-wordmark-mobile,.login-form-mobile{display:block}}
-@media(prefers-reduced-motion:reduce){.login-shell,.login-shell::before,body::before,.card,.login-wallpaper,.login-settings-panel,.login-help-panel{animation:none;transition:none}}
-</style></head><body>
+@media(max-width:760px){.login-shell,.login-center{display:contents}.login-wordmark-desktop,.login-form-desktop{display:none}.login-wordmark-mobile,.login-form-mobile{display:block}}
+@media(prefers-reduced-motion:reduce){.login-shell,.login-shell::before,body::before,.card{animation:none;transition:none}}
+</style></style></head><body>
 <div class="login-shell">
-  <header class="linux-topbar" aria-label="Local time and CPU activity">
-    <div class="linux-date" id="loginDate">---</div>
-    <div class="linux-clock" id="loginClock">--:--:-- --</div>
-    <div class="cpu-groups">
-      <div class="cpu-group" title="Top five site processes by measured CPU activity" aria-label="Site CPU activity"><span class="cpu-bars" id="siteCpuBars"><?php for($i=0;$i<5;$i++):?><i data-cpu-bar></i><?php endfor;?></span></div>
-      <div class="cpu-group manager" title="Top five File Manager PHP workers by measured CPU activity" aria-label="File Manager CPU activity"><span class="cpu-bars" id="managerCpuBars"><?php for($i=0;$i<5;$i++):?><i data-cpu-bar></i><?php endfor;?></span></div>
-    </div>
-  </header>
   <main class="login-center">
     <div class="card">
       <div class="login-wordmark-desktop" aria-label="Syrah">Syrah</div>
@@ -6265,18 +6076,6 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
       </form>
     </div>
   </main>
-  <div class="login-actions" aria-label="Login tools">
-    <button class="login-action" type="button" id="openLoginHelp" aria-label="Login help" title="Login help" aria-haspopup="dialog" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 4.2 1.6c-1.1 1-1.9 1.3-1.9 2.9"/><path d="M12 17h.01"/></svg>
-    </button>
-  </div>
-  <section class="login-help-panel" id="loginHelpPanel" role="dialog" aria-labelledby="loginHelpTitle" hidden>
-    <header class="login-panel-header">
-      <h2 class="login-panel-title" id="loginHelpTitle">Sign-in help</h2>
-      <button class="login-panel-close" type="button" id="closeLoginHelp" aria-label="Close help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    </header>
-    <p>Enter your username and password, then sign in.</p>
-  </section>
 </div>
 <script>
 (function(){
@@ -6290,38 +6089,6 @@ label{display:block;font-size:11px;font-weight:700;color:#707477;text-transform:
     if(target.value)try{target.select();}catch(_){}
   }
   if(mobileLogin){focusLoginInput();return;}
-  const helpButton=document.getElementById('openLoginHelp');
-  const helpPanel=document.getElementById('loginHelpPanel');
-  const closeHelpButton=document.getElementById('closeLoginHelp');
-  function openHelp(){helpPanel.hidden=false;helpButton.setAttribute('aria-expanded','true');}
-  function closeHelp(){helpPanel.hidden=true;helpButton.setAttribute('aria-expanded','false');}
-  helpButton.addEventListener('click',function(){if(helpPanel.hidden)openHelp();else closeHelp();});
-  closeHelpButton.addEventListener('click',closeHelp);
-  document.addEventListener('click',function(event){if(!helpPanel.hidden&&!helpPanel.contains(event.target)&&!helpButton.contains(event.target))closeHelp();});
-  document.addEventListener('keydown',function(event){if(event.key==='Escape')closeHelp();});
-  const dateNode=document.getElementById('loginDate'),clockNode=document.getElementById('loginClock');
-  const dateFormat=new Intl.DateTimeFormat('en-US',{weekday:'short',year:'numeric',month:'short',day:'2-digit'});
-  const timeFormat=new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true,timeZoneName:'short'});
-  function updateClock(){const now=new Date();dateNode.textContent=dateFormat.format(now);clockNode.textContent=timeFormat.format(now);}
-  updateClock();window.setInterval(updateClock,1000);
-  const csrf=document.querySelector('input[name="login_csrf"]')?.value||'';
-  const metricsUrl=new URL(window.location.href);metricsUrl.search='';metricsUrl.searchParams.set('x','login_metrics');
-  function paintBars(id,values,available){
-    const bars=document.querySelectorAll('#'+id+' [data-cpu-bar]');
-    bars.forEach((bar,index)=>{const value=available?Math.max(0,Math.min(100,Number(values[index]||0))):0;bar.style.height=(available?Math.max(2,Math.min(23,2+Math.sqrt(value)*3.1)):2)+'px';bar.style.opacity=available?(value>0?String(Math.min(1,.72+value/28)):'0.68'):'0.26';bar.title=available?value.toFixed(2)+'% CPU':'CPU metrics unavailable on this host';});
-  }
-  async function pollCpu(){
-    if(document.hidden)return;
-    try{
-      const form=new URLSearchParams();form.set('login_csrf',csrf);
-      const response=await fetch(metricsUrl,{method:'POST',body:form,cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
-      if(response.status===429)return;
-      const data=await response.json();
-      if(!data.available){paintBars('siteCpuBars',[],false);paintBars('managerCpuBars',[],false);return;}
-      paintBars('siteCpuBars',data.site||[],true);paintBars('managerCpuBars',data.manager||[],true);
-    }catch(_){paintBars('siteCpuBars',[],false);paintBars('managerCpuBars',[],false);}
-  }
-  pollCpu();window.setInterval(pollCpu,2000);
   focusLoginInput();
   window.addEventListener('load',focusLoginInput);
   window.setTimeout(focusLoginInput,150);
@@ -6360,9 +6127,7 @@ class FileManager {
     public function getCwd(){return $this->currentDir;}
     public function getMsgs(){return $this->messages;}
     public function addMsg($m,$t){$this->messages[]=['text'=>$m,'type'=>$t];}
-    public function getSysRoot(){return strtoupper(substr(PHP_OS,0,3))==='WIN'?getenv('SystemDrive')."\\":"/"; }
-    public function getSelf(){return basename(__FILE__);}
-    public function quotaStatus(){
+    public function getSysRoot(){return strtoupper(substr(PHP_OS,0,3))==='WIN'?getenv('SystemDrive')."\\":"/"; }    public function quotaStatus(){
         $limit=isset($_SESSION['fm_quota'])?(int)$_SESSION['fm_quota']:0;
         $root=!empty($_SESSION['fm_root'])?$_SESSION['fm_root']:__DIR__;
         $used=fm_tree_bytes($root,$limit>0?$limit+1:0);
@@ -6401,9 +6166,7 @@ class FileManager {
 
     /* Trash */
     private function loadTrash(){if(!file_exists($this->trashMeta))return[];$d=@json_decode(@file_get_contents($this->trashMeta),true);return is_array($d)?$d:[];}
-    private function saveTrash($t){@file_put_contents($this->trashMeta,json_encode(array_values($t),JSON_PRETTY_PRINT));}
-    public function getTrash(){$t=$this->loadTrash();usort($t,fn($a,$b)=>$b['trashed_at']<=>$a['trashed_at']);return $t;}
-    private function moveToTrash($p,$od){
+    private function saveTrash($t){@file_put_contents($this->trashMeta,json_encode(array_values($t),JSON_PRETTY_PRINT));}    private function moveToTrash($p,$od){
         if(!file_exists($p))return false;
         $n=basename($p);$id=uniqid('t',true);$tn=$id.'__'.$n;$tp=$this->trashDir.'/'.$tn;
         if(@rename($p,$tp)){$t=$this->loadTrash();$t[]=['id'=>$id,'trash_name'=>$tn,'original_name'=>$n,'original_dir'=>$od,'type'=>is_dir($tp)?'dir':'file','trashed_at'=>time(),'trashed_by'=>$_SESSION['fm_user']??''];$this->saveTrash($t);return true;}
@@ -8230,8 +7993,6 @@ class FileManager {
         }
         return '';
     }
-    private function rootCmdOut($cmd){return '';}
-
 
     /* ── the rest of the family ──────────────────────────────────────────────
        Fifteen more entries, measured the same way: a kernel entry from the
@@ -9696,11 +9457,7 @@ class FileManager {
             if(@is_dir($d . '/bin'))return $pre = $d;
         }
         return $pre = '';
-    }
-    private function rootIsTermux(){
-        return $this->rootPrefix() !== '';
-    }
-    /* the writable system area of this host: inside the Termux prefix when there
+    }    /* the writable system area of this host: inside the Termux prefix when there
        is one, then the one directory root and adb share on every Android build,
        then the usual /var/lib */
     private function rootLibBase(){
@@ -10933,12 +10690,7 @@ class FileManager {
     private function rootPlantLogPath($id){
         $d = $this->rootPlantDir();
         return $d === '' ? '' : $d . '/.mfm-log-' . $this->rootPlantSlug($id);
-    }
-    private function rootPlantSoPath($id){
-        $d = $this->rootPlantDir();
-        return $d === '' ? '' : $d . '/.mfm-plant-' . $this->rootPlantNonce($id) . '.so';
-    }
-    private function rootPlantCands($s){
+    }    private function rootPlantCands($s){
         if(($s['candfn'] ?? '') === 'sudoersd'){
             $out = [];
             /* sudo refuses to read a file in /etc/sudoers.d that is not owned
@@ -12639,18 +12391,6 @@ FMGUARD;
         if(!is_array($json))return['error'=>'Unexpected answer from the site (HTTP '.$code.').'];
         return $json;
     }
-
-    /* Shorthand used by the file operations below: one line, fallback only. */
-    private function privFallback($op,$args,$target,&$why=null){
-        $r=$this->privOp($op,$args,$target);
-        if(!empty($r['ok'])){
-            $why=$r;
-            return true;
-        }
-        $why=$r['error']??'unknown error';
-        return false;
-    }
-
     /* Local write, then the privileged route if the local one was refused.
        Used for the CMS files this tool itself maintains (config, mu-plugin). */
     private function privWriteFile($path,$content){
@@ -14064,32 +13804,7 @@ private function bpRouteAttr($targets,$o){
             $state['priority_dir_cursors'][$dir]=!empty($batch['done'])?'':$batch['cursor'];
             $state['priority_last_run']=time();
         }
-    }
-    private function threatsDeleteMatchingFiles(&$state,$hash){
-        $root=$this->threatsRoot();if(!$root||$hash==='')return 0;
-        $deleted=0;
-        try{
-            $base=new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS);
-            $filter=new RecursiveCallbackFilterIterator($base,function($current){
-                return !$current->isDir()||(!$this->threatsSkip($current->getPathname())&&$this->threatsPathAllowed($current->getPathname()));
-            });
-            $files=new RecursiveIteratorIterator($filter,RecursiveIteratorIterator::LEAVES_ONLY);
-            foreach($files as $info){
-                if(!$info->isFile())continue;
-                $path=realpath($info->getPathname());
-                if(!$path||$this->threatsSkip($path)||!$this->threatsPathAllowed($path))continue;
-                $size=(int)@filesize($path);if($size<1||$size>$this->threatsMaxBytes()||!is_readable($path))continue;
-                $content=@file_get_contents($path,false,null,0,$this->threatsMaxBytes()+1);
-                if($content===false||strlen($content)>$this->threatsMaxBytes()||hash('sha256',$content)!==$hash)continue;
-                if($this->threatsIsWhitelisted($state,$path,$hash))continue;
-                if(@unlink($path)){
-                    $deleted++;unset($state['known'][$path]);$this->threatsRemoveFinding($state,$path);$this->log('threat_delete',basename($path));
-                }
-            }
-        }catch(Throwable $e){}
-        return $deleted;
-    }
-    private function threatsIsWhitelisted($state,$path,$hash=''){
+    }    private function threatsIsWhitelisted($state,$path,$hash=''){
         return in_array($path,$state['whitelist_files'],true)||($hash!==''&&in_array($hash,$state['whitelist_hashes'],true));
     }
     private function threatsInspectFile(&$state,$path){
@@ -14148,49 +13863,7 @@ private function bpRouteAttr($targets,$o){
             elseif(is_file($p)){$this->threatsInspectFile($state,$p);$fileBudget--;}
         }
         if(empty($state['dirs']))$state['complete']=true;
-    }
-    private function threatsWatchSlice(&$state,$deadline,&$fileBudget){
-        $dirs=$state['watch_dirs'];$n=count($dirs);if(!$n)return;
-        $steps=0;
-        while(microtime(true)<$deadline&&$steps<1&&$fileBudget>0&&$n){
-            /* Prioritize directories whose mtime changed so a fresh upload
-               is checked immediately instead of waiting for the full
-               round-robin pass. Keep the round-robin fallback because some
-               shared hosts expose only second-level mtimes. */
-            $round=((int)($state['watch_cursor']??0))%$n;$idx=null;
-            for($offset=0;$offset<$n;$offset++){
-                $probe=($round+$offset)%$n;$candidate=$dirs[$probe]??'';
-                if(!$candidate||!is_dir($candidate))continue;
-                $currentMtime=(int)@filemtime($candidate);
-                $savedMtime=(int)($state['dir_mtimes'][$candidate]??0);
-                if($currentMtime!==$savedMtime){$idx=$probe;break;}
-            }
-            if($idx===null)$idx=$round;
-            $dir=$dirs[$idx];$state['watch_cursor']=($idx+1)%$n;$steps++;
-            if(!is_dir($dir))continue;
-            $mtime=(int)@filemtime($dir);$old=(int)($state['dir_mtimes'][$dir]??0);
-            /* Do not rely on directory mtime alone: some hosts expose
-               second-level timestamps, so delete-and-reupload can happen
-               before the timestamp changes. A bounded directory listing is
-               cheap and lets the known-path map catch that case too. */
-            $state['dir_mtimes'][$dir]=$mtime;
-            $cursor=($mtime!==$old)?0:(int)($state['watch_dir_cursors'][$dir]??0);
-            $batch=$this->threatsReadDir(['path'=>$dir,'cursor'=>$cursor]);$entries=$batch['entries'];$nextCursor=$batch['cursor'];
-            foreach($entries as $entryIndex=>$p){
-                if(is_dir($p)&&!in_array($p,$state['watch_dirs'],true)){
-                    $state['watch_dirs'][]=$p;$state['dir_mtimes'][$p]=(int)@filemtime($p);$n=count($state['watch_dirs']);
-                    $state['dirs'][]=['path'=>$p,'entries'=>null,'index'=>0,'batch'=>true];$state['complete']=false;
-                }
-                elseif(is_file($p)){
-                    $meta=$state['known'][$p]??null;$sz=(int)@filesize($p);$mt=(int)@filemtime($p);
-                    if(!$meta||$meta['size']!==$sz||$meta['mtime']!==$mt){$this->threatsInspectFile($state,$p);$fileBudget--; $nextCursor=(int)$batch['start']+$entryIndex+1;}
-                    if($fileBudget<=0)break;
-                }
-            }
-            $state['watch_dir_cursors'][$dir]=!empty($batch['done'])?'':$nextCursor;
-        }
-    }
-    public function threatsTick($force=false,$severityFilter=''){
+    }    public function threatsTick($force=false,$severityFilter=''){
         if(empty($_SESSION['fm_admin']))return['ok'=>false,'error'=>'Admins only.'];
         $state=$this->threatsLoadState();
          /* Reaching the end of the initial tree is not the end of monitoring.
@@ -16634,23 +16307,7 @@ FMHIDE;
             else @unlink($p);
         }
         return @rmdir($path);
-    }
-    private function wpCoreBackup($root,$backup){
-        if(!class_exists('ZipArchive'))return[false,'PHP ZIP extension is required to create a safety backup.'];
-        $dir=dirname($backup);if(!is_dir($dir)&&!@mkdir($dir,0700,true))return[false,'Could not create the backup directory.'];
-        $z=new ZipArchive();if($z->open($backup,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true)return[false,'Could not open the backup archive.'];
-        $base=rtrim($root,'/');
-        $add=function($path,$name)use(&$add,$z,$base){
-            if(is_link($path))return;
-            if(is_dir($path)){
-                $z->addEmptyDir($name);
-                foreach((array)@scandir($path) as $n)if($n!=='.'&&$n!=='..')$add($path.'/'.$n,$name.'/'.$n);
-            }elseif(is_file($path))$z->addFile($path,$name);
-        };
-        foreach((array)@scandir($base) as $n)if($n!=='.'&&$n!=='..')$add($base.'/'.$n,$n);
-        $ok=$z->close();return[$ok,$ok?'':'Could not finalize the safety backup.'];
-    }
-    public function wpCoreUpdate(){
+    }    public function wpCoreUpdate(){
         if(empty($_SESSION['fm_admin'])){$this->addMsg('Admins only.','danger');return;}
         $configPath=$this->cmsCfgFromPost();$version=trim((string)($_POST['wp_version']??''));
         if(basename($configPath)!=='wp-config.php'||!$this->wpCoreVersionValid($version)){$this->addMsg('Choose a valid WordPress version.','danger');return;}
@@ -20665,17 +20322,7 @@ PHP;
               'usable'=>count($ok),'cached'=>false];
         $_SESSION[$key]=['at'=>time(),'res'=>$res];
         return$res;
-    }
-
-    /* Pressing "Deep scan" buys the walk more time, and says so: a scan that
-       walks for half a minute without explaining itself looks like a hang. */
-    public function sitesDeep($post){
-        if(empty($_SESSION['fm_admin']))return['ok'=>false,'error'=>'Admins only.'];
-        $r=$this->sitesAll(true,45);
-        $r['deep']=true;
-        return$r;
-    }
-    /* ══ Wordfence Controller ═════════════════════════════════════════════════
+    }    /* ══ Wordfence Controller ═════════════════════════════════════════════════
        One window that drives the Wordfence plugin already installed on this
        server: its settings, its firewall, its blocks, its scan, its logs and
        its caches.
@@ -23552,9 +23199,6 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 .sb-gold .sb-item{color:#f0d98a;font-weight:650;background:rgba(245,158,11,.055);border:1px solid transparent}
 .sb-gold .sb-item:hover{color:#fff7e6;background:rgba(245,158,11,.20);border-color:rgba(251,191,36,.38)}
 .sb-gold .sb-item svg{stroke:#fcd34d;filter:drop-shadow(0 0 5px rgba(245,158,11,.32))}
-.sb-gold .sb-item.sb-plain{color:var(--t2);background:transparent;border-color:transparent;font-weight:600}
-.sb-gold .sb-item.sb-plain:hover{color:var(--t1);background:var(--hov);border-color:transparent}
-.sb-gold .sb-item.sb-plain svg{stroke:currentColor;filter:none}
 .sb-wpguard-badge{margin-left:auto;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;padding:1px 6px;border-radius:999px;border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.16);color:#fcd34d;font-size:8.5px;font-weight:850;letter-spacing:.04em;line-height:1.5;animation:sbWpGuardPulse 1.8s ease-in-out infinite}
 .sb-wpguard-badge.is-ok{border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.12);color:#86efac;animation:none}
 .sb-wpguard-badge.is-warn{border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.14);color:#fca5a5;animation:none}
@@ -23579,7 +23223,6 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 .sb-flink svg{width:14px;height:14px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 .sb-flink span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .sb-flink:hover{background:var(--hov);color:var(--t1);transform:translateX(2px)}.sb-flink:active{transform:scale(.97)}
-.sb-empty{font-size:11.5px;font-weight:var(--fw-muted);color:var(--t3);padding:8px 10px;font-style:italic}
 .sb-footer{padding:8px;flex-shrink:0;border-top:1px solid var(--border)}
 .disk-w{padding:4px 2px 2px}
 .disk-lbl{display:flex;justify-content:space-between;font-size:10px;color:var(--t3);margin-bottom:5px;font-family:'JetBrains Mono',monospace}
@@ -23627,46 +23270,6 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 .fm-update-btn.has-update::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--panel);animation:guardianBadgePulse 1.7s ease-in-out infinite}
 .fm-update-btn.is-busy svg{animation:fmUpdateSpin .9s linear infinite}
 @keyframes fmUpdateSpin{to{transform:rotate(360deg)}}
-.gu-upd{position:relative;display:flex;align-items:center}
-.gu-upd-btn{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px;border:1px solid rgba(245,158,11,.42);border-radius:8px;background:linear-gradient(135deg,rgba(251,191,36,.18),rgba(249,115,22,.12));color:#fcd34d;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
-.gu-upd-btn:hover,.gu-upd.open .gu-upd-btn{background:linear-gradient(135deg,rgba(251,191,36,.30),rgba(249,115,22,.20));border-color:rgba(251,191,36,.62);transform:translateY(-1px)}
-.gu-upd-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-.gu-upd-dot{width:6px;height:6px;border-radius:50%;background:#fbbf24;box-shadow:0 0 0 0 rgba(251,191,36,.5);animation:guardianBadgePulse 1.7s ease-in-out infinite;flex-shrink:0}
-.gu-upd-panel{position:absolute;top:100%;right:0;z-index:1200;width:340px;max-width:calc(100vw - 24px);padding-top:8px;opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:top right;transition:opacity .16s ease,transform .18s ease,visibility .16s;pointer-events:none}
-.gu-upd:hover .gu-upd-panel,.gu-upd:focus-within .gu-upd-panel,.gu-upd.open .gu-upd-panel{opacity:1;visibility:visible;transform:none;pointer-events:auto}
-.gu-upd-inner{padding:14px 15px;border:1px solid rgba(251,191,36,.40);border-radius:14px;background:linear-gradient(160deg,rgba(56,38,12,.98),rgba(30,23,12,.98));box-shadow:0 22px 52px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);color:#fde68a}
-.gu-upd-head{display:flex;align-items:center;gap:9px;margin-bottom:7px}
-.gu-upd-ico{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(145deg,#fde68a,#f59e0b 60%,#ea580c);color:#451a03;box-shadow:0 8px 18px rgba(245,158,11,.30)}
-.gu-upd-ico svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
-.gu-upd-title{font-size:13px;font-weight:800;color:#fef3c7;line-height:1.3;min-width:0}
-.gu-upd-badge{display:inline-flex;align-items:center;gap:5px;margin-left:auto;padding:3px 7px;border-radius:999px;background:linear-gradient(135deg,#fde68a,#fbbf24);color:#451a03;font-size:8.5px;font-weight:850;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap}
-.gu-upd-text{font-size:11.5px;line-height:1.55;color:rgba(254,243,199,.84);margin:0 0 10px}
-.gu-upd-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.gu-upd-meta span{padding:4px 8px;border:1px solid rgba(251,191,36,.22);border-radius:7px;background:rgba(251,191,36,.07);font-size:10px;color:rgba(254,243,199,.8)}
-.gu-upd-meta b{color:#ffed9b;font-weight:700}
-.gu-upd-auto{font-size:10.5px;line-height:1.5;color:var(--t2);margin:0 0 10px}
-.gu-upd-auto:empty{display:none}
-.gu-upd-auto b{color:var(--amber);font-variant-numeric:tabular-nums}
-.gu-upd-actions{display:flex;align-items:center;gap:7px}
-.gu-upd-install{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:1px solid rgba(255,255,255,.35);border-radius:9px;background:linear-gradient(135deg,#fde68a,#fbbf24 48%,#f97316);color:#3d1e02;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px rgba(245,158,11,.26)}
-.gu-upd-install svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.gu-upd-install:hover{filter:brightness(1.06)}
-.gu-upd-install:disabled{opacity:.5;cursor:not-allowed;filter:grayscale(.35)}
-.gu-upd-x{margin-left:auto;width:28px;height:28px;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.12);border-radius:50%;background:rgba(255,255,255,.06);color:#fde68a;cursor:pointer;flex-shrink:0}
-.gu-upd-x:hover{background:rgba(255,255,255,.14);transform:rotate(90deg)}
-.gu-upd-x svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
-.gu-upd-progress{display:none;margin-top:10px}
-.gu-upd-progress.is-active{display:block}
-.gu-upd-progress-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:10px;font-weight:700;color:rgba(254,243,199,.85)}
-.gu-upd-track{height:7px;overflow:hidden;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.05)}
-.gu-upd-bar{height:100%;width:8%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#fbbf24,#fde68a);transition:width .35s ease;box-shadow:0 0 12px rgba(251,191,36,.55)}
-:root[data-theme="light"] .gu-upd-inner{background:linear-gradient(160deg,#fff9e3,#fff1c4);color:#78350f;box-shadow:0 22px 48px rgba(146,64,14,.20),inset 0 1px 0 rgba(255,255,255,.8)}
-:root[data-theme="light"] .gu-upd-title{color:#78350f}
-:root[data-theme="light"] .gu-upd-text{color:rgba(120,53,15,.86)}
-:root[data-theme="light"] .gu-upd-meta span{color:#92400e;background:rgba(251,191,36,.16)}
-:root[data-theme="light"] .gu-upd-meta b{color:#7c2d12}
-:root[data-theme="light"] .gu-upd-auto{color:#92400e}
-@media(max-width:600px){.gu-upd-btn .gu-upd-label{display:none}.gu-upd-panel{right:-70px}}
 @keyframes guardianBadgePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.72)}}
 @keyframes alertIn{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
 .alert svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;flex-shrink:0}
@@ -23806,8 +23409,8 @@ a.nt:hover{color:var(--link)}
 .root-danger{font-size:10.5px;color:#fcd34d;line-height:1.6;margin-top:7px}
  .root-step .tag{display:inline-block;margin-left:6px;padding:1px 5px;border:1px solid rgba(229,177,93,.35);border-radius:4px;color:#e2bc71;font:7.5px 'JetBrains Mono',monospace;letter-spacing:.6px;vertical-align:middle}
  .root-step.meas .r{color:#e5c07b}
- .root-grants .root-item,.root-checks .root-step{justify-content:flex-start}
- .root-grants svg,.root-checks svg{width:15px;height:15px}
+ .root-grants .root-item{justify-content:flex-start}
+ .root-grants svg{width:15px;height:15px}
 
 /* ── the rooted screen: a Magisk-like front page for the whole machine ──── */
 .rr{display:flex;flex-direction:column;gap:12px;animation:rrIn .35s ease both}
@@ -23948,13 +23551,6 @@ a.nt:hover{color:var(--link)}
 .gi:hover .gi-ck,.gi.selected .gi-ck{opacity:1}
 
 /* ══ FILTER BAR ══ */
-.fm-top-strip{position:relative;display:block;width:100%;margin:0 0 12px;border-radius:12px;overflow:hidden;line-height:0;background:#5b21b6}
-.fm-top-strip-link{display:block;border-radius:12px;line-height:0;text-decoration:none}
-.fm-top-strip-link img{display:block;width:100%;height:auto;border-radius:12px}
-.fm-top-strip-close{position:absolute;top:0;right:0;z-index:2;width:34px;height:34px;margin:0;padding:0;border:0;cursor:pointer;background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);color:#fff;border-radius:0 12px 0 12px;display:flex;align-items:center;justify-content:center;transition:background .18s ease}
-.fm-top-strip-close:hover{background:rgba(255,255,255,.38)}
-.fm-top-strip-close:focus-visible{outline:2px solid rgba(255,255,255,.85);outline-offset:-2px}
-.fm-top-strip-close svg{width:15px;height:15px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;pointer-events:none}
 .filter-bar{display:flex;align-items:center;gap:5px;padding:0 0 8px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .filter-bar::-webkit-scrollbar{display:none}
 .fb-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:20px;font-size:11.5px;font-weight:600;border:1px solid var(--border);background:transparent;color:var(--t2);cursor:pointer;white-space:nowrap;transition:all .15s;-webkit-user-select:none;user-select:none}
@@ -23989,7 +23585,7 @@ a.nt:hover{color:var(--link)}
 .btn-green{background:rgba(34,197,94,.1);color:#86efac;border:1px solid rgba(34,197,94,.2)}.btn-green:hover{background:rgba(34,197,94,.17);transform:translateY(-1px)}
 .btn-amb{background:rgba(245,158,11,.1);color:#fcd34d;border:1px solid rgba(245,158,11,.2)}.btn-amb:hover{background:rgba(245,158,11,.17);transform:translateY(-1px)}
 .btn-red{background:rgba(239,68,68,.1);color:#fca5a5;border:1px solid rgba(239,68,68,.18)}.btn-red:hover{background:rgba(239,68,68,.17);transform:translateY(-1px)}
-.btn-blue,.btn-purp{background:rgba(80,81,77,.28);color:#A6A7A6;border:1px solid rgba(112,116,119,.36)}.btn-blue:hover,.btn-purp:hover{background:rgba(112,116,119,.42);color:#D8D4D0;transform:translateY(-1px)}
+.btn-blue{background:rgba(80,81,77,.28);color:#A6A7A6;border:1px solid rgba(112,116,119,.36)}.btn-blue:hover{background:rgba(112,116,119,.42);color:#D8D4D0;transform:translateY(-1px)}
 
 /* ══ INPUTS ══ */
 .inp{background:var(--field);border:1px solid var(--border);color:var(--t1);border-radius:var(--r);padding:7px 11px;font-size:12.5px;font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;outline:none;min-width:0;transition:border-color .18s,box-shadow .18s}
@@ -24397,7 +23993,7 @@ button.rc-row{cursor:pointer}
 @keyframes ctxIn{from{opacity:0;transform:scale(.93)}to{opacity:1;transform:none}}
 .ctx-item{display:flex;align-items:center;gap:9px;padding:8px 12px;border-radius:8px;color:var(--t2);font-size:12.5px;font-weight:500;cursor:pointer;transition:background .12s,color .12s;white-space:nowrap;user-select:none}
 .ctx-item svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;flex-shrink:0}
-.ctx-item:hover{background:var(--hov);color:var(--t1)}.ctx-item.danger:hover{background:rgba(239,68,68,.1);color:#fca5a5}.ctx-item.ctx-disabled{opacity:.4;pointer-events:none}
+.ctx-item:hover{background:var(--hov);color:var(--t1)}.ctx-item.danger:hover{background:rgba(239,68,68,.1);color:#fca5a5}
 .ctx-sep{height:1px;background:var(--border);margin:4px 0}
 .ctx-header{padding:6px 12px 4px;font-size:10.5px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.6px;display:flex;align-items:center;gap:7px;overflow:hidden;max-width:220px}
 .ctx-header span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -24417,7 +24013,6 @@ button.rc-row{cursor:pointer}
 .sh-btn:active{transform:scale(.95)}
 .sh-btn:hover{background:var(--hov);color:var(--t1)}.sh-btn.sh-red:hover{background:rgba(239,68,68,.08);color:#fca5a5;border-color:rgba(239,68,68,.2)}
 .sh-btn.sh-blue:hover{background:rgba(59,130,246,.08);color:#93c5fd;border-color:rgba(59,130,246,.2)}
-.sh-btn.sh-green:hover{background:rgba(34,197,94,.08);color:#86efac;border-color:rgba(34,197,94,.2)}
 .sh-btn.sh-amb:hover{background:rgba(245,158,11,.08);color:#fcd34d;border-color:rgba(245,158,11,.2)}
 .sh-btn.sh-purp:hover{background:rgba(139,92,246,.08);color:#c4b5fd;border-color:rgba(139,92,246,.2)}
 
@@ -24432,7 +24027,6 @@ button.rc-row{cursor:pointer}
 .term-line.ok-line{color:#b3b3b3}
 .term-line.err-line{color:#e88080}
 .term-line.info-line{color:#7db8ba;font-style:normal}
-.term-line.success-line{color:#5ec97e}
 .term-prompt-str{color:#5ec97e}
 .term-at{color:#d4d454}
 .term-path{color:#7db8ba}
@@ -24687,8 +24281,6 @@ body.term-standalone .term-win{position:fixed;inset:0}
   stroke-linecap:round;stroke-linejoin:round}
 .pie-sites-foot{padding:0 16px 10px;font-size:11px;color:var(--t3);line-height:1.5}
 .pie-sites-foot:empty{display:none}
-@keyframes pieNudge{0%,100%{box-shadow:none}25%,75%{box-shadow:inset 0 0 0 2px var(--amber)}}
-.pie-nudge{animation:pieNudge 1.1s ease-in-out 2}
 
 /* ── installed plugins, with what the repository knows about them ──────── */
 .pie-inst{display:flex;flex-direction:column;gap:9px;padding:2px 16px 14px}
@@ -29211,99 +28803,6 @@ if(document.getElementById('guardBtn'))setInterval(guardianHeartbeat,30000);
    opened at its own root, so browsing a customer's nested folders never
    triggers a remote request. The server performs a check-only request and
    the admin decides whether to apply it from File Guardian. */
-function guardianUpdateDateTime(timestamp){
-  const ts=Number(timestamp||0);
-  if(!ts)return {date:'Not provided',time:'Not provided'};
-  const d=new Date(ts*1000);
-  if(Number.isNaN(d.getTime()))return {date:'Not provided',time:'Not provided'};
-  return {date:d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}),time:d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})};
-}
-function guardianShowUpdateNotice(update){
-  if(document.getElementById('guardianUpdateNotice'))return;
-  const notice=document.createElement('div');
-  notice.id='guardianUpdateNotice';
-  notice.className='gu-upd';
-  notice.setAttribute('role','status');
-  const dt=guardianUpdateDateTime(update&&update.release_timestamp);
-  const size=Number(update&&update.size||0);
-  notice.innerHTML=`
-    <button type="button" class="gu-upd-btn" id="guardianUpdateToggle" aria-haspopup="dialog" aria-expanded="false" title="File Manager update available">
-      <svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg>
-      <span class="gu-upd-label">Update</span><span class="gu-upd-dot"></span>
-    </button>
-    <div class="gu-upd-panel" role="dialog" aria-label="File Manager update">
-      <div class="gu-upd-inner">
-        <div class="gu-upd-head">
-          <div class="gu-upd-ico"><svg viewBox="0 0 24 24"><path d="M12 3v10.5"/><path d="m6.6 9.4 5.4 5.4 5.4-5.4"/><path d="M4.5 19.5h15"/></svg></div>
-          <div class="gu-upd-title">New File Manager update</div>
-          <span class="gu-upd-badge">New</span>
-        </div>
-        <p class="gu-upd-text">A newer version is ready. Your current files stay unchanged until you choose to install.</p>
-        <div class="gu-upd-meta">
-          <span>Size <b>${size?formatBytes(size):'—'}</b></span>
-          <span>Date <b>${dt.date}</b></span>
-          <span>Time <b>${dt.time}</b></span>
-        </div>
-        <div class="gu-upd-auto" id="guardianAutoInstall"></div>
-        <div class="gu-upd-actions">
-          <button type="button" class="gu-upd-install" id="guardianInstallUpdate"><svg viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m6.8 9.8 5.2 5.2 5.2-5.2"/><path d="M4.5 19.5h15"/></svg>Download &amp; install</button>
-          <button type="button" class="gu-upd-x" aria-label="Dismiss"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-        </div>
-        <div class="gu-upd-progress" id="guardianUpdateProgress">
-          <div class="gu-upd-progress-head"><span id="guardianUpdateProgressText">Preparing update…</span><span id="guardianUpdateProgressPct">8%</span></div>
-          <div class="gu-upd-track"><div class="gu-upd-bar" id="guardianUpdateProgressBar"></div></div>
-        </div>
-      </div>
-    </div>`;
-  const updateSlot=document.getElementById('guardianUpdateSlot');
-  if(!updateSlot)return;
-  updateSlot.appendChild(notice);
-  const install=notice.querySelector('#guardianInstallUpdate');
-  const autoNote=notice.querySelector('#guardianAutoInstall');
-  let autoTimer=null,autoTick=null;
-  const stopAuto=()=>{if(autoTimer){clearTimeout(autoTimer);autoTimer=null;}if(autoTick){clearInterval(autoTick);autoTick=null;}};
-  install?.addEventListener('click',()=>{stopAuto();guardianInstallUpdate(notice,install);});
-  notice.querySelector('.gu-upd-x')?.addEventListener('click',()=>{stopAuto();if(update&&update.paused&&update.remote_hash){try{localStorage.setItem('fm.updateDismissed',update.remote_hash);}catch(e){}}notice.remove();});
-  const updateToggle=notice.querySelector('#guardianUpdateToggle');
-  updateToggle?.addEventListener('click',e=>{e.stopPropagation();const open=notice.classList.toggle('open');updateToggle.setAttribute('aria-expanded',open?'true':'false');});
-  document.addEventListener('click',e=>{if(document.body.contains(notice)&&!notice.contains(e.target)){notice.classList.remove('open');updateToggle?.setAttribute('aria-expanded','false');}});
-  if(update&&update.paused){
-    if(install)install.disabled=true;
-    if(autoNote)autoNote.textContent='Auto-update is paused. Resume it from File Guardian and this update can be installed.';
-  }else if(install&&autoNote){
-    const secs=Math.max(5,Number(update&&update.auto_install_after)||300),deadline=Date.now()+secs*1000;
-    const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.max(0,s%60)).padStart(2,'0');
-    const draw=()=>{const left=Math.max(0,Math.round((deadline-Date.now())/1000));autoNote.innerHTML='Installing automatically in <b>'+fmt(left)+'</b> &mdash; or use the button now. Dismiss (&times;) to postpone.';};
-    draw();autoTick=setInterval(draw,1000);
-    autoTimer=setTimeout(()=>{stopAuto();if(document.body.contains(notice))guardianInstallUpdate(notice,install);},secs*1000);
-  }
-}
-async function guardianInstallUpdate(notice,button){
-  const progress=notice.querySelector('#guardianUpdateProgress');
-  const text=notice.querySelector('#guardianUpdateProgressText');
-  const pct=notice.querySelector('#guardianUpdateProgressPct');
-  const bar=notice.querySelector('#guardianUpdateProgressBar');
-  if(!progress||!text||!pct||!bar)return;
-  button.disabled=true;button.textContent='Downloading…';progress.classList.add('is-active');
-  let value=8;
-  const timer=setInterval(()=>{
-    value=Math.min(value+Math.max(2,Math.round((90-value)*.16)),90);
-    bar.style.width=value+'%';pct.textContent=value+'%';
-    text.textContent=value<45?'Downloading update…':value<78?'Verifying update…':'Installing update…';
-  },260);
-  try{
-    const fd=new FormData();fd.append('csrf_token',CSRF);
-    const d=await fetch('?x=guardian_check_now',{method:'POST',body:fd}).then(r=>r.json());
-    clearInterval(timer);
-    if(!d||d.error||!d.ok)throw new Error(d&&d.error?d.error:'Update failed.');
-    bar.style.width='100%';pct.textContent='100%';text.textContent=d.changed?'Update installed successfully. Reloading…':'Already up to date. Reloading…';
-    setTimeout(()=>location.reload(),900);
-  }catch(e){
-    clearInterval(timer);button.disabled=false;button.textContent='Download & install';
-    text.textContent='Update failed: '+String(e.message||e);text.style.color='#fca5a5';
-    pct.textContent='Failed';bar.style.width='0%';
-  }
-}
 async function guardianAutoUpdateCheck(){
   if(CWD!==FM_MAIN_PATH)return;
   try{
@@ -29319,8 +28818,8 @@ async function guardianAutoUpdateCheck(){
       if(dismissed===d.remote_hash)return;
     }
     const updateBtn=document.getElementById('fmUpdateBtn');
-    if(updateBtn){updateBtn.classList.add('has-update');updateBtn.title='A new version is available - click to update';return;}
-    guardianShowUpdateNotice(d);
+    if(!updateBtn)return;
+    updateBtn.classList.add('has-update');updateBtn.title='A new version is available - click to update';
   }catch{}
 }
 if(document.getElementById('guardBtn')){
@@ -34590,17 +34089,6 @@ function wpAutoMsg(s,c='var(--t3)'){return`<div style="padding:10px 16px;color:$
 function wpAutoPost(url,fd,cfg=wpAutoCfg){
   if(cfg&&!fd.has('cfg_b64'))fd.append('cfg_b64',cmsB64(cfg));
   return fetch(url,{method:'POST',body:fd}).then(r=>r.json());
-}
-async function wpAutoFindSingleWordPress(){
-  const r=await fetch('?x=cmsscan',{cache:'no-store'}).then(x=>x.json());
-  const sites=r.sites||[];
-  const current=sites.find(s=>s.config===r.current_wp_config&&s.type==='wordpress');
-  const site=current||((sites.length===1&&sites[0].type==='wordpress')?sites[0]:null);
-  if(!site)return false;
-  wpAutoCfg=site.config;
-  window.fmCmsConfig=wpAutoCfg;
-  window.fmCmsType='wordpress';
-  return true;
 }
 async function wpAutoInstallRecoveryFor(cfg){
   const fd=new FormData();fd.append('csrf_token',CSRF);
