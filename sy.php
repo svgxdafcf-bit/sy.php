@@ -13360,7 +13360,56 @@ private function bpRouteAttr($targets,$o){
     /* ZIP */
     private function zadd($zip,$path,$base){$it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path,RecursiveDirectoryIterator::SKIP_DOTS),RecursiveIteratorIterator::LEAVES_ONLY);foreach($it as $f){$zip->addFile($f->getPathname(),$base.'/'.substr($f->getPathname(),strlen($path)+1));}}
     private function zipCreate(){if(!class_exists('ZipArchive')){$this->addMsg('ZIP not available.','danger');return;}$items=$this->getSelected();if(!$items){$this->addMsg('Nothing selected.','warning');return;}$zn='archive_'.date('Ymd_His').'.zip';$zp=$this->currentDir.'/'.$zn;$z=new ZipArchive();if($z->open($zp,ZipArchive::CREATE)!==true){$this->addMsg('Cannot create zip.','danger');return;}foreach($items as $n){$p=$this->currentDir.'/'.$n;if(is_dir($p))$this->zadd($z,$p,$n);elseif(is_file($p))$z->addFile($p,$n);}$z->close();$this->log('zip_create',$zn);$this->addMsg("Created $zn",'success');}
-    private function zipExtract(){if(!class_exists('ZipArchive')){$this->addMsg('ZIP not available.','danger');return;}$n=basename(isset($_POST['item_name'])?$_POST['item_name']:'');if(!$n)return;$p=$this->currentDir.'/'.$n;if(!is_file($p)||strtolower(pathinfo($p,PATHINFO_EXTENSION))!=='zip'){$this->addMsg('Not a zip.','danger');return;}$t=$this->currentDir.'/'.pathinfo($n,PATHINFO_FILENAME);$z=new ZipArchive();if($z->open($p)===true){if(!file_exists($t))@mkdir($t,0755,true);$z->extractTo($t);$z->close();$this->log('zip_extract',$n);$this->addMsg('Extracted to '.basename($t).'/','success');}else $this->addMsg('Zip open failed.','danger');}
+    private function zipExtract(){
+        if(!class_exists('ZipArchive')){$this->addMsg('ZIP not available.','danger');return;}
+        $n=basename(isset($_POST['item_name'])?$_POST['item_name']:'');
+        if(!$n)return;
+        $p=$this->currentDir.'/'.$n;
+        if(!is_file($p)||strtolower(pathinfo($p,PATHINFO_EXTENSION))!=='zip'){$this->addMsg('Not a zip.','danger');return;}
+        $z=new ZipArchive();
+        if($z->open($p)!==true){$this->addMsg('Zip open failed.','danger');return;}
+        $files=0;$dirs=0;$over=0;$skipped=0;$errors=[];
+        $source=realpath($p);
+        for($i=0;$i<$z->numFiles;$i++){
+            $entry=$z->getNameIndex($i);
+            if($entry===false)continue;
+            $name=str_replace('\\','/',(string)$entry);
+            if($name===''||strpos($name,"\0")!==false)continue;
+            $name=ltrim($name,'/');
+            if($name==='')continue;
+            $parts=explode('/',$name);
+            if(in_array('..',$parts,true)||preg_match('#^[A-Za-z]:#',$name)){$skipped++;continue;}
+            $isDir=substr($name,-1)==='/';
+            $rel=rtrim($name,'/');
+            if($rel==='')continue;
+            $target=$this->currentDir.'/'.$rel;
+            if($source!==false&&@realpath($target)===$source){$skipped++;continue;}
+            if($this->isSelf($rel)||$this->isProtectedItem($rel,$target)||fm_is_manager_internal_path($target)){$skipped++;continue;}
+            if($isDir){
+                if(is_dir($target)){$dirs++;continue;}
+                if(file_exists($target)){$errors[]='Cannot create folder '.$rel.' (a file exists).';continue;}
+                if(@mkdir($target,0755,true))$dirs++;else $errors[]='Could not create '.$rel.'.';
+                continue;
+            }
+            $parent=dirname($target);
+            if(!is_dir($parent)&&!@mkdir($parent,0755,true)){$errors[]='Could not create the folder for '.$rel.'.';continue;}
+            if(is_dir($target)){$errors[]='Cannot overwrite folder '.$rel.' with a file.';continue;}
+            $exists=file_exists($target);
+            $in=@$z->getStream($entry);
+            if(!$in){$errors[]='Could not read '.$rel.' from the archive.';continue;}
+            $out=@fopen($target,'wb');
+            if(!$out){fclose($in);$errors[]='Could not write '.$rel.' (permission denied).';continue;}
+            $copied=stream_copy_to_stream($in,$out);
+            fclose($in);fclose($out);
+            if($copied===false){$errors[]='Could not write '.$rel.'.';continue;}
+            $files++;if($exists)$over++;
+        }
+        $z->close();
+        $this->log('zip_extract',$n);
+        $msg="$files file(s) extracted into the current folder".($over?", $over overwritten":"").($dirs?", $dirs folder(s) prepared":"").($skipped?", $skipped protected path(s) skipped":"").".";
+        $this->addMsg($msg,empty($errors)?'success':'warning');
+        if($errors)$this->addMsg(implode(' ',array_slice($errors,0,5)).(count($errors)>5?' …':''),'warning');
+    }
 
     /* TAR */
     private function tarCreate(){if(!function_exists('exec')){$this->addMsg('exec() disabled.','danger');return;}$items=$this->getSelected();if(!$items){$this->addMsg('Nothing selected.','warning');return;}$tn='archive_'.date('Ymd_His').'.tar.gz';$tp=$this->currentDir.'/'.$tn;$is=implode(' ',array_map('escapeshellarg',$items));exec('cd '.escapeshellarg($this->currentDir).' && tar -czf '.escapeshellarg($tp)." $is 2>&1",$o,$e);if($e===0){$this->log('tar_create',$tn);$this->addMsg("Created $tn",'success');}else $this->addMsg('tar failed: '.implode(' ',$o),'danger');}
@@ -28243,7 +28292,7 @@ function doAction(action,name,extra={}){
     const nw=prompt(`Rename "${name}" to:`,name);
     if(nw&&nw.trim()&&nw.trim()!==name)af('rename',{old_name:name,new_name:nw.trim()});
   }else if(action==='unzip'){
-    if(!confirm(`Extract "${name}"?`))return;
+    if(!confirm(`Extract "${name}" into the current folder? Existing files with the same name will be overwritten.`))return;
     af('zip_extract',{item_name:name});
   }else if(action==='tar-x'){
     if(!confirm(`Extract "${name}"?`))return;
