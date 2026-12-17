@@ -582,6 +582,44 @@ function fm_owner_cell($info){
         .'<span class="own-name">'.$e($name).($mine?'<span class="own-me">you</span>':'').'</span>'
         .'</span></td>';
 }
+function fm_cached_uid_name($uid){
+    static $cache=[];
+    $uid=(int)$uid;
+    if(array_key_exists($uid,$cache))return $cache[$uid];
+    $u=function_exists('posix_getpwuid')?@posix_getpwuid($uid):null;
+    return $cache[$uid]=($u&&isset($u['name'])?(string)$u['name']:'#'.$uid);
+}
+function fm_cached_gid_name($gid){
+    static $cache=[];
+    $gid=(int)$gid;
+    if(array_key_exists($gid,$cache))return $cache[$gid];
+    $g=function_exists('posix_getgrgid')?@posix_getgrgid($gid):null;
+    return $cache[$gid]=($g&&isset($g['name'])?(string)$g['name']:'#'.$gid);
+}
+function fm_cached_user_home($name){
+    static $cache=[];
+    $name=(string)$name;
+    if($name==='')return '';
+    if(array_key_exists($name,$cache))return $cache[$name];
+    $pw=function_exists('posix_getpwnam')?@posix_getpwnam($name):null;
+    return $cache[$name]=($pw&&isset($pw['dir'])?(string)$pw['dir']:'');
+}
+function fm_cached_mime_type($path,$name){
+    static $byExt=[];
+    $ext=strtolower(pathinfo((string)$name,PATHINFO_EXTENSION));
+    static $map=[
+        'jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','gif'=>'image/gif','webp'=>'image/webp','svg'=>'image/svg+xml','ico'=>'image/x-icon','bmp'=>'image/bmp','tif'=>'image/tiff','tiff'=>'image/tiff','avif'=>'image/avif',
+        'mp4'=>'video/mp4','webm'=>'video/webm','mkv'=>'video/x-matroska','mov'=>'video/quicktime','avi'=>'video/x-msvideo',
+        'mp3'=>'audio/mpeg','wav'=>'audio/wav','ogg'=>'audio/ogg','oga'=>'audio/ogg','opus'=>'audio/ogg','flac'=>'audio/flac','m4a'=>'audio/mp4','aac'=>'audio/aac',
+        'zip'=>'application/zip','rar'=>'application/vnd.rar','7z'=>'application/x-7z-compressed','tar'=>'application/x-tar','gz'=>'application/gzip','bz2'=>'application/x-bzip2','xz'=>'application/x-xz',
+        'pdf'=>'application/pdf','txt'=>'text/plain','md'=>'text/markdown','csv'=>'text/csv','html'=>'text/html','htm'=>'text/html','css'=>'text/css','js'=>'text/javascript','json'=>'application/json','xml'=>'application/xml'
+    ];
+    if($ext!==''&&isset($map[$ext]))return $map[$ext];
+    if($ext!==''&&isset($byExt[$ext]))return $byExt[$ext];
+    $mime=function_exists('mime_content_type')?(@mime_content_type($path)?:'application/octet-stream'):'application/octet-stream';
+    if($ext!=='')$byExt[$ext]=$mime;
+    return $mime;
+}
 function fm_ensure_data_htaccess(){
     $ht=__DIR__.'/.htaccess';$marker='# BEGIN Syrah FM data protection';
     $cur=@file_get_contents($ht);
@@ -7459,8 +7497,7 @@ class FileManager {
     public function uidName($uid){
         $uid=(int)$uid;
         if(isset($this->ownNameCache[$uid]))return $this->ownNameCache[$uid];
-        $u=function_exists('posix_getpwuid')?@posix_getpwuid($uid):null;
-        return $this->ownNameCache[$uid]=($u?$u['name']:'#'.$uid);
+        return $this->ownNameCache[$uid]=fm_cached_uid_name($uid);
     }
     public function managerAccount(){
         static $name=null;
@@ -7476,12 +7513,10 @@ class FileManager {
         if($uid!==false){$out['uid']=(int)$uid;$out['owner']=$this->uidName($uid);}
         if($gid!==false){
             $out['gid']=(int)$gid;
-            $g=function_exists('posix_getgrgid')?@posix_getgrgid($gid):null;
-            $out['group']=$g?($g['name']??('#'.$gid)):('#'.$gid);
+            $out['group']=fm_cached_gid_name($gid);
         }
-        if($out['owner']!==null&&function_exists('posix_getpwnam')){
-            $pw=@posix_getpwnam($out['owner']);
-            if($pw)$out['home']=(string)($pw['dir']??'');
+        if($out['owner']!==null){
+            $out['home']=fm_cached_user_home($out['owner']);
         }
         $out['mine']=($out['owner']!==null&&$out['owner']===$this->managerAccount());
         return $out;
@@ -23015,14 +23050,11 @@ function fm_file_open_url($path,$isDir,$fallback){
     return $fallback;
 }
 function fm_file_info_payload($path,$name,$isDir,$type,$openUrl){
-    clearstatcache(true,$path);
     $stat=@stat($path);$mode=@fileperms($path);$uid=is_array($stat)&&isset($stat['uid'])?(int)$stat['uid']:null;$gid=is_array($stat)&&isset($stat['gid'])?(int)$stat['gid']:null;
-    $owner=$uid===null?null:(string)$uid;$group=$gid===null?null:(string)$gid;
-    if($uid!==null&&function_exists('posix_getpwuid')){$pw=@posix_getpwuid($uid);if(is_array($pw)&&!empty($pw['name']))$owner=(string)$pw['name'];}
-    if($gid!==null&&function_exists('posix_getgrgid')){$gr=@posix_getgrgid($gid);if(is_array($gr)&&!empty($gr['name']))$group=(string)$gr['name'];}
+    $owner=$uid===null?null:fm_cached_uid_name($uid);$group=$gid===null?null:fm_cached_gid_name($gid);
     $modeBits=$mode===false?null:($mode&0777);$symbolic='';
     if($modeBits!==null){foreach([[0400,'r'],[0200,'w'],[0100,'x'],[0040,'r'],[0020,'w'],[0010,'x'],[0004,'r'],[0002,'w'],[0001,'x']] as [$mask,$character])$symbolic.=($modeBits&$mask)?$character:'-';}
-    $mime=$isDir?'inode/directory':(function_exists('mime_content_type')?(@mime_content_type($path)?:'application/octet-stream'):'application/octet-stream');
+    $mime=$isDir?'inode/directory':fm_cached_mime_type($path,$name);
     $link=is_link($path);
     return [
         'name'=>(string)$name,'kind'=>$isDir?'Directory':'File','type'=>(string)$type,
@@ -23655,6 +23687,8 @@ input[type=file]{display:none}
 .mod-ov#fileInfoOv{z-index:450}
 .mod{background:var(--surf);border:1px solid var(--border2);border-radius:var(--rlg);display:flex;flex-direction:column;overflow:hidden;animation:fadeUp .3s var(--spring) both;max-height:88vh}
 .mod-sm{width:min(400px,92vw)}.mod-md{width:min(560px,94vw)}.mod-lg{width:min(760px,95vw)}
+#cmsOv>.mod,#sqlOv>.mod{width:min(1100px,96vw);max-width:1100px}
+#sqlQueryOv>.mod{width:min(1000px,96vw);max-width:1000px}
 .file-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .file-info-row{min-width:0;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--raised)}
 .file-info-label{display:block;margin-bottom:4px;color:var(--t3);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.45px}
@@ -25283,7 +25317,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
             </tr>
           </thead>
           <tbody>
-          <?php $tags=$fm->getTagsFor($fm->getCwd());$audioArtMap=fm_audio_artwork_map($fm->getCwd());?>
+          <?php $tags=$fm->getTagsFor($fm->getCwd());$__hasAudio=false;foreach($list['files'] as $__f){if(($__f['type']??'')==='audio'){$__hasAudio=true;break;}}$audioArtMap=$__hasAudio?fm_audio_artwork_map($fm->getCwd()):['tracks'=>[],'album'=>'','lyrics'=>[]];?>
           <?php foreach($list['folders'] as $f):
             $folderPath=$fm->getCwd().'/'.$f['name'];$folderMode=@fileperms($folderPath);
             $perms=$folderMode===false?'':substr(sprintf('%o',$folderMode),-4);
