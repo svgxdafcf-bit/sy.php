@@ -13403,8 +13403,63 @@ private function bpRouteAttr($targets,$o){
         if(!is_file($p)||strtolower(pathinfo($p,PATHINFO_EXTENSION))!=='zip'){$this->addMsg('Not a zip.','danger');return;}
         $z=new ZipArchive();
         if($z->open($p)!==true){$this->addMsg('Zip open failed.','danger');return;}
-        $files=0;$dirs=0;$over=0;$skipped=0;$errors=[];
         $source=realpath($p);
+        $nativeSafe=true;
+        for($i=0;$i<$z->numFiles;$i++){
+            $raw=$z->getNameIndex($i);
+            if($raw===false)continue;
+            $raw=(string)$raw;
+            if($raw===''||strpos($raw,"\0")!==false)continue;
+            if(strpos($raw,'\\')!==false||substr($raw,0,1)==='/'||strpos($raw,'./')===0){$nativeSafe=false;break;}
+        }
+        if(!$nativeSafe){$this->zipExtractLegacy($z,$p,$n,$source);return;}
+        $allowed=[];$files=0;$dirs=0;$over=0;$skipped=0;$errors=[];
+        for($i=0;$i<$z->numFiles;$i++){
+            $entry=$z->getNameIndex($i);
+            if($entry===false)continue;
+            $name=str_replace('\\','/',(string)$entry);
+            if($name===''||strpos($name,"\0")!==false)continue;
+            $name=ltrim($name,'/');
+            if($name==='')continue;
+            $parts=explode('/',$name);
+            if(in_array('..',$parts,true)||preg_match('#^[A-Za-z]:#',$name)){$skipped++;continue;}
+            $isDir=substr($name,-1)==='/';
+            $rel=rtrim($name,'/');
+            if($rel==='')continue;
+            $target=$this->currentDir.'/'.$rel;
+            if($source!==false&&@realpath($target)===$source){$skipped++;continue;}
+            if($this->isSelf($rel)||$this->isProtectedItem($rel,$target)||fm_is_manager_internal_path($target)){$skipped++;continue;}
+            $opsys=0;$attr=0;
+            if(method_exists($z,'getExternalAttributesIndex')&&$z->getExternalAttributesIndex($i,$opsys,$attr)&&($opsys===ZipArchive::OPSYS_UNIX||(defined('ZipArchive::OPSYS_OS_X')&&$opsys===constant('ZipArchive::OPSYS_OS_X')))){
+                $ftype=($attr>>16)&0170000;
+                if($ftype!==0&&$ftype!==0100000&&$ftype!==0040000){$skipped++;continue;}
+            }
+            if($isDir){
+                if(is_dir($target)){$dirs++;continue;}
+                if(file_exists($target)){$errors[]='Cannot create folder '.$rel.' (a file exists).';continue;}
+                if(@mkdir($target,0755,true))$dirs++;else $errors[]='Could not create '.$rel.'.';
+                continue;
+            }
+            $parent=dirname($target);
+            if(is_dir($target)){$errors[]='Cannot overwrite folder '.$rel.' with a file.';continue;}
+            if(!is_dir($parent)&&!@mkdir($parent,0755,true)){$errors[]='Could not create the folder for '.$rel.'.';continue;}
+            $exists=file_exists($target);
+            if(!is_writable($exists?$target:$parent)){$errors[]='Could not write '.$rel.' (permission denied).';continue;}
+            $allowed[]=(string)$entry;
+            $files++;if($exists)$over++;
+        }
+        if($allowed){
+            $ok=$z->extractTo($this->currentDir,$allowed);
+            if($ok!==true){$this->zipExtractLegacy($z,$p,$n,$source);return;}
+        }
+        $z->close();
+        $this->log('zip_extract',$n);
+        $msg="$files file(s) extracted into the current folder".($over?", $over overwritten":"").($dirs?", $dirs folder(s) prepared":"").($skipped?", $skipped protected path(s) skipped":"").".";
+        $this->addMsg($msg,empty($errors)?'success':'warning');
+        if($errors)$this->addMsg(implode(' ',array_slice($errors,0,5)).(count($errors)>5?' …':''),'warning');
+    }
+    private function zipExtractLegacy($z,$p,$n,$source){
+        $files=0;$dirs=0;$over=0;$skipped=0;$errors=[];
         for($i=0;$i<$z->numFiles;$i++){
             $entry=$z->getNameIndex($i);
             if($entry===false)continue;
@@ -21686,6 +21741,76 @@ if(isset($_GET['x'])){
         header('Cache-Control: no-store');
         echo json_encode($a);exit;
     }
+    if($xop==='fileinfo'){
+        $dir=isset($_GET['dir'])&&$_GET['dir']!==''?(string)$_GET['dir']:$fm->getCwd();
+        $realDir=realpath($dir);
+        if($realDir===false||!is_dir($realDir)||!fm_response_changer_allowed_path($realDir,$fm)){
+            http_response_code(404);echo json_encode(['error'=>'Folder not found.']);exit;
+        }
+        $name=isset($_GET['f'])?(string)$_GET['f']:'';
+        if($name===''||$name==='.'||$name==='..'||strpos($name,'/')!==false||strpos($name,'\\')!==false||strpos($name,"\0")!==false){
+            http_response_code(400);echo json_encode(['error'=>'Invalid file.']);exit;
+        }
+        $path=$realDir.DIRECTORY_SEPARATOR.$name;
+        if((!file_exists($path)&&!is_link($path))||fm_is_manager_internal_path($path)){
+            http_response_code(404);echo json_encode(['error'=>'File not found.']);exit;
+        }
+        $isDir=is_dir($path);
+        $type=$isDir?'folder':$fm->getType($name);
+        $rawUrl=$isDir?'?dir='.urlencode($path):'?raw='.urlencode($name).'&dir='.urlencode($realDir);
+        $openUrl=fm_file_open_url($path,$isDir,$rawUrl);
+        echo json_encode(fm_file_info_payload($path,$name,$isDir,$type,$openUrl),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE);exit;
+    }
+    if($xop==='thumb'){
+        session_write_close();
+        $dir=isset($_GET['dir'])&&$_GET['dir']!==''?(string)$_GET['dir']:$fm->getCwd();
+        $realDir=realpath($dir);
+        if($realDir===false||!is_dir($realDir)||!fm_response_changer_allowed_path($realDir,$fm)){http_response_code(404);exit;}
+        $name=isset($_GET['f'])?(string)$_GET['f']:'';
+        if($name===''||$name==='.'||$name==='..'||strpos($name,'/')!==false||strpos($name,'\\')!==false||strpos($name,"\0")!==false){http_response_code(400);exit;}
+        $path=realpath($realDir.DIRECTORY_SEPARATOR.$name);
+        if($path===false||!is_file($path)||fm_is_manager_internal_path($path)||!fm_response_changer_allowed_path($path,$fm)){http_response_code(404);exit;}
+        $ext=strtolower(pathinfo($name,PATHINFO_EXTENSION));
+        if(!fm_thumb_enabled()||!in_array($ext,['jpg','jpeg','png','gif','webp','bmp'],true)){http_response_code(404);exit;}
+        $size=(int)($_GET['s']??128);if($size<32)$size=32;if($size>256)$size=256;
+        $mtime=(int)@filemtime($path);$bytes=(int)@filesize($path);
+        $usePng=in_array($ext,['png','gif','webp'],true)&&function_exists('imagepng');
+        $cacheDir=fm_thumb_cache_dir();
+        $key=sha1($path.'|'.$mtime.'|'.$bytes.'|'.$size.'|'.($usePng?'png':'jpg'));
+        $cached=$cacheDir.DIRECTORY_SEPARATOR.substr($key,0,2).DIRECTORY_SEPARATOR.$key.($usePng?'.png':'.jpg');
+        if(!is_file($cached)){
+            if($bytes>20971520){http_response_code(404);exit;}
+            $info=@getimagesize($path);
+            if(!is_array($info)||empty($info[0])||empty($info[1])||$info[0]>12000||$info[1]>12000||$info[0]*$info[1]>60000000){http_response_code(404);exit;}
+            $data=@file_get_contents($path);if($data===false||$data===''){http_response_code(404);exit;}
+            $src=@imagecreatefromstring($data);if(!$src){http_response_code(404);exit;}
+            if(function_exists('imagepalettetotruecolor'))@imagepalettetotruecolor($src);
+            $w=imagesx($src);$h=imagesy($src);$side=min($w,$h);$sx=(int)(($w-$side)/2);$sy=(int)(($h-$side)/2);
+            $dst=imagecreatetruecolor($size,$size);
+            if($usePng){
+                imagealphablending($dst,false);imagesavealpha($dst,true);$bg=imagecolorallocatealpha($dst,0,0,0,127);imagefilledrectangle($dst,0,0,$size-1,$size-1,$bg);
+            }else{
+                $bg=imagecolorallocate($dst,255,255,255);imagefilledrectangle($dst,0,0,$size-1,$size-1,$bg);
+            }
+            imagecopyresampled($dst,$src,0,0,$sx,$sy,$size,$size,$side,$side);
+            ob_start();
+            if($usePng)imagepng($dst,null,6);else imagejpeg($dst,null,82);
+            $out=ob_get_clean();
+            imagedestroy($dst);imagedestroy($src);
+            if(!is_string($out)||$out===''){http_response_code(404);exit;}
+            $sub=dirname($cached);if(!is_dir($sub))@mkdir($sub,0700,true);
+            $tmp=$cached.'.'.getmypid().'.tmp';
+            if(@file_put_contents($tmp,$out,LOCK_EX)!==false)@rename($tmp,$cached);else @unlink($tmp);
+        }
+        if(!is_file($cached)){http_response_code(404);exit;}
+        while(ob_get_level()>0)@ob_end_clean();
+        header('Content-Type: '.($usePng?'image/png':'image/jpeg'));
+        header('Content-Length: '.(string)@filesize($cached));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, max-age=604800, immutable');
+        if(($_SERVER['REQUEST_METHOD']??'GET')!=='HEAD')readfile($cached);
+        exit;
+    }
     if($xop==='editor_lint'){
         if($_SERVER['REQUEST_METHOD']!=='POST'||!hash_equals((string)($_SESSION['csrf_token']??''),(string)($_POST['csrf_token']??''))){http_response_code(403);echo json_encode(['error'=>'Security error.']);exit;}
         if(($_POST['language']??'')!=='php'){http_response_code(400);echo json_encode(['error'=>'PHP source only.']);exit;}
@@ -23073,9 +23198,27 @@ function fm_file_info_payload($path,$name,$isDir,$type,$openUrl){
         'is_symlink'=>$link,'link_target'=>$link?(@readlink($path)?:''):null
     ];
 }
-function fm_file_info_attr($path,$name,$isDir,$type,$openUrl){
-    $json=json_encode(fm_file_info_payload($path,$name,$isDir,$type,$openUrl),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE);
-    return htmlspecialchars($json===false?'{}':$json,ENT_QUOTES|ENT_HTML5,'UTF-8');
+function fm_thumb_cache_dir(){
+    static $cacheDir=null;
+    if($cacheDir!==null)return $cacheDir;
+    $base=rtrim((string)sys_get_temp_dir(),DIRECTORY_SEPARATOR);
+    if($base==='')return $cacheDir='';
+    $dir=$base.DIRECTORY_SEPARATOR.'syrah-thumbs-'.substr(sha1(__DIR__),0,12);
+    if(!is_dir($dir))@mkdir($dir,0700,true);
+    $cacheDir=(is_dir($dir)&&is_writable($dir))?$dir:'';
+    return $cacheDir;
+}
+function fm_thumb_enabled(){
+    static $enabled=null;
+    if($enabled!==null)return $enabled;
+    $enabled=function_exists('imagecreatetruecolor')&&function_exists('imagecreatefromstring')&&function_exists('imagecopyresampled')&&(function_exists('imagejpeg')||function_exists('imagepng'))&&fm_thumb_cache_dir()!=='';
+    return $enabled;
+}
+function fm_thumb_url($dir,$name,$mtime,$size,$s=128){
+    if(!fm_thumb_enabled())return '';
+    $ext=strtolower(pathinfo((string)$name,PATHINFO_EXTENSION));
+    if(!in_array($ext,['jpg','jpeg','png','gif','webp','bmp'],true))return '';
+    return '?x=thumb&f='.urlencode((string)$name).'&dir='.urlencode((string)$dir).'&s='.(int)$s.'&v='.(int)$mtime.'-'.(int)$size;
 }
 function fmtUptime($s){$s=(int)$s;$d=intdiv($s,86400);$h=intdiv($s%86400,3600);$m=intdiv($s%3600,60);if($d>0)return $d.'d '.$h.'h';if($h>0)return $h.'h '.$m.'m';return $m.'m';}
 $fm->handle();
@@ -25322,10 +25465,8 @@ body.term-standalone .term-win{position:fixed;inset:0}
             $folderPath=$fm->getCwd().'/'.$f['name'];$folderMode=@fileperms($folderPath);
             $perms=$folderMode===false?'':substr(sprintf('%o',$folderMode),-4);
             $folderOwn=fm_owner_cell($fm->pathOwner($folderPath));
-            $folderOpenUrl=fm_file_open_url($folderPath,true,'');
-            $folderInfo=fm_file_info_attr($folderPath,$f['name'],true,'folder',$folderOpenUrl);
           ?>
-          <tr data-name="<?=he($f['name'])?>" data-isdir="1" data-type="folder" data-info="<?=$folderInfo?>" tabindex="0">
+          <tr data-name="<?=he($f['name'])?>" data-isdir="1" data-type="folder" tabindex="0">
             <td class="cc"><input type="checkbox" class="rck item-ck" value="<?=he($f['name'])?>"></td>
             <td><div class="nc" onclick="location.href='?dir=<?=urlencode($fm->getCwd().'/'.$f['name'])?>'"
               data-ctx-name="<?=he($f['name'])?>" data-ctx-isdir="1" data-ctx-perm="<?=he($perms)?>">
@@ -25354,7 +25495,6 @@ body.term-standalone .term-win{position:fixed;inset:0}
             $prev=$fm->canPreview($type);$isTar=$fm->isTar($f['name']);
             $rawUrl='?raw='.urlencode($f['name']).'&dir='.urlencode($fm->getCwd());
             $fileOpenUrl=fm_file_open_url($filePath,false,$rawUrl);
-            $fileInfo=fm_file_info_attr($filePath,$f['name'],false,$type,$fileOpenUrl);
           $audioStem=strtolower(pathinfo($f['name'],PATHINFO_FILENAME));$audioFullName=strtolower($f['name']);
           $audioSidecar=$type==='audio'?($audioArtMap['tracks'][$audioFullName]??$audioArtMap['tracks'][$audioStem]??$audioArtMap['album']):'';
           $audioLyrics=$type==='audio'?($audioArtMap['lyrics'][$audioFullName]??$audioArtMap['lyrics'][$audioStem]??''):'';
@@ -25363,14 +25503,16 @@ body.term-standalone .term-win{position:fixed;inset:0}
              $audioOverride=$type==='audio'?fm_audio_override_read($fm->getCwd(),$f['name']):[];
              $audioCustomArt=fm_audio_override_cover_path($fm->getCwd(),$audioOverride)!==''?'?audio_art=1&raw='.urlencode($f['name']).'&dir='.urlencode($fm->getCwd()):'';
              $audioArt=$audioCustomArt?:$audioDefaultArt;
+             $imgThumb=$type==='image'?fm_thumb_url($fm->getCwd(),$f['name'],$f['mtime'],$f['size'],128):'';
+             $imgSrc=$imgThumb?:$rawUrl;
           ?>
-          <tr data-name="<?=he($f['name'])?>" data-isdir="0" data-type="<?=$type?>" data-info="<?=$fileInfo?>" tabindex="0">
+          <tr data-name="<?=he($f['name'])?>" data-isdir="0" data-type="<?=$type?>" data-size="<?=max(0,(int)$f['size'])?>" tabindex="0">
             <td class="cc"><input type="checkbox" class="rck item-ck" value="<?=he($f['name'])?>"></td>
             <td><div class="nc" <?php if($prev):?>data-preview="<?=he($rawUrl)?>" data-type="<?=$type?>" data-fname="<?=he($f['name'])?>"<?php endif;?> <?php if($type==='audio'):?>data-art="<?=he($audioArt)?>" data-art-default="<?=he($audioDefaultArt)?>" data-art-fallback="<?=he($audioSidecar)?>" data-lyrics="<?=he($audioLyrics)?>" data-audio-size="<?=max(0,(int)$f['size'])?>" data-audio-mtime="<?=max(0,(int)$f['mtime'])?>"<?php endif;?>
               data-ctx-name="<?=he($f['name'])?>" data-ctx-isdir="0" data-ctx-type="<?=$type?>" data-ctx-raw="<?=he($rawUrl)?>" data-ctx-perm="<?=he($perms)?>">
               <div class="ib <?=$type==='audio'?'fm-audio-file-icon':''?>" style="background:<?=$color?>18">
                 <?php if($type==='audio'):?><img class="fm-track-art" src="<?=he($audioArt)?>" <?php if($audioSidecar):?>data-fallback="<?=he($audioSidecar)?>"<?php endif;?> alt="" loading="lazy" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.display='none'}"><?php endif;?>
-                <?php if($type==='image'):?><img src="<?=$rawUrl?>" style="width:34px;height:34px;border-radius:9px;object-fit:cover" loading="lazy" onerror="this.style.display='none';this.nextSibling&&(this.nextSibling.style.display='block')"><?php endif;?>
+                <?php if($type==='image'):?><img src="<?=he($imgSrc)?>"<?php if($imgThumb):?> data-fallback="<?=he($rawUrl)?>"<?php endif;?> style="width:34px;height:34px;border-radius:9px;object-fit:cover" loading="lazy" onerror="if(this.dataset.fallback&&!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.fallback}else{this.style.display='none';this.nextSibling&&(this.nextSibling.style.display='block')}"><?php endif;?>
                 <?=svgFile($type)?>
               </div>
               <div class="nm"><?php if(isset($tags[$f['name']])):?><span class="tag-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:<?=he($tags[$f['name']]['color'])?>;flex-shrink:0" title="<?=he($tags[$f['name']]['label'])?>"></span><?php endif;?><span class="nt"><?=htmlspecialchars($f['name'])?></span><?php if(!empty($tags[$f['name']]['label'])):?><span class="eb" style="background:<?=he($tags[$f['name']]['color'])?>22;color:<?=he($tags[$f['name']]['color'])?>"><?=he($tags[$f['name']]['label'])?></span><?php endif;?><?php if($ext):?><span class="eb"><?=strtoupper($ext)?></span><?php endif;?></div>
@@ -25409,9 +25551,6 @@ body.term-standalone .term-win{position:fixed;inset:0}
           $isDir=is_dir($fm->getCwd().'/'.$item['name']);
            $type=$isDir?'folder':$item['type'];$color=$isDir?'#85898C':$fm->getColor($type);
           $rawUrl='?raw='.urlencode($item['name']).'&dir='.urlencode($fm->getCwd());
-          $itemPath=$fm->getCwd().'/'.$item['name'];
-          $itemOpenUrl=fm_file_open_url($itemPath,$isDir,$rawUrl);
-          $itemInfo=fm_file_info_attr($itemPath,$item['name'],$isDir,$type,$itemOpenUrl);
           $prev=!$isDir&&$fm->canPreview($type);
           $audioStem=strtolower(pathinfo($item['name'],PATHINFO_FILENAME));$audioFullName=strtolower($item['name']);
           $audioSidecar=$type==='audio'?($audioArtMap['tracks'][$audioFullName]??$audioArtMap['tracks'][$audioStem]??$audioArtMap['album']):'';
@@ -25422,14 +25561,16 @@ body.term-standalone .term-win{position:fixed;inset:0}
           $audioOverride=$type==='audio'?fm_audio_override_read($fm->getCwd(),$item['name']):[];
           $audioCustomArt=fm_audio_override_cover_path($fm->getCwd(),$audioOverride)!==''?'?audio_art=1&raw='.urlencode($item['name']).'&dir='.urlencode($fm->getCwd()):'';
           $audioArt=$audioCustomArt?:$audioDefaultArt;
+          $giThumb=!$isDir&&$type==='image'?fm_thumb_url($fm->getCwd(),$item['name'],$item['mtime'],$item['size'],128):'';
+          $giSrc=$giThumb?:$rawUrl;
         ?>
-        <div class="gi" data-name="<?=he($item['name'])?>" data-isdir="<?=$isDir?1:0?>" data-type="<?=$type?>" data-info="<?=$itemInfo?>" <?php if($type==='audio'):?>data-art="<?=he($audioArt)?>" data-art-default="<?=he($audioDefaultArt)?>" data-art-fallback="<?=he($audioSidecar)?>" data-lyrics="<?=he($audioLyrics)?>" data-audio-size="<?=max(0,(int)$item['size'])?>" data-audio-mtime="<?=max(0,(int)$item['mtime'])?>"<?php endif;?>
+        <div class="gi" data-name="<?=he($item['name'])?>" data-isdir="<?=$isDir?1:0?>" data-type="<?=$type?>" data-size="<?=$isDir?'':max(0,(int)$item['size'])?>" <?php if($type==='audio'):?>data-art="<?=he($audioArt)?>" data-art-default="<?=he($audioDefaultArt)?>" data-art-fallback="<?=he($audioSidecar)?>" data-lyrics="<?=he($audioLyrics)?>" data-audio-size="<?=max(0,(int)$item['size'])?>" data-audio-mtime="<?=max(0,(int)$item['mtime'])?>"<?php endif;?>
           <?php if(!$isDir&&$prev):?>data-preview="<?=he($rawUrl)?>" data-type="<?=$type?>" data-fname="<?=he($item['name'])?>"
           <?php elseif($isDir):?>onclick="location.href='?dir=<?=urlencode($fm->getCwd().'/'.$item['name'])?>'"<?php endif;?>
           data-ctx-name="<?=he($item['name'])?>" data-ctx-isdir="<?=$isDir?1:0?>" data-ctx-raw="<?=$isDir?'':he($rawUrl)?>">
           <input type="checkbox" class="rck item-ck gi-ck" value="<?=he($item['name'])?>" onclick="event.stopPropagation()">
           <div class="gi-ic" style="background:<?=$color?>18">
-            <?php if(!$isDir&&$type==='image'):?><img src="<?=$rawUrl?>" class="gi-th" loading="lazy" onerror="this.style.display='none'"><?php elseif(!$isDir&&$type==='audio'):?><img src="<?=he($audioArt)?>" class="gi-th fm-track-art" <?php if($audioSidecar):?>data-fallback="<?=he($audioSidecar)?>"<?php endif;?> alt="" loading="lazy" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.display='none'}"><?php elseif($isDir):?><?=svgFolder()?><?php else:?><?=svgFile($type)?><?php endif;?>
+            <?php if(!$isDir&&$type==='image'):?><img src="<?=he($giSrc)?>"<?php if($giThumb):?> data-fallback="<?=he($rawUrl)?>"<?php endif;?> class="gi-th" loading="lazy" onerror="if(this.dataset.fallback&&!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.fallback}else{this.style.display='none'}"><?php elseif(!$isDir&&$type==='audio'):?><img src="<?=he($audioArt)?>" class="gi-th fm-track-art" <?php if($audioSidecar):?>data-fallback="<?=he($audioSidecar)?>"<?php endif;?> alt="" loading="lazy" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.display='none'}"><?php elseif($isDir):?><?=svgFolder()?><?php else:?><?=svgFile($type)?><?php endif;?>
           </div>
           <div class="gi-n"><?=htmlspecialchars($item['name'])?></div>
           <div class="gi-m"><?=$isDir?'DIR':fmtSz($item['size'])?></div>
@@ -28426,19 +28567,26 @@ function showCtx(x,y,data,overflowOnly=false){
 }
 function closeCtx(){ctx.classList.remove('open');}
 function qs(id){return document.getElementById(id);}
-function readFileInfo(el){
-  if(!el)return null;
-  try{return JSON.parse(el.dataset.info||'{}');}catch(_){return null;}
-}
 function fileInfoDate(value){
   const timestamp=Number(value);
   if(!Number.isFinite(timestamp)||timestamp<=0)return'-';
   const date=new Date(timestamp*1000);
   return Number.isNaN(date.getTime())?'-':date.toLocaleString();
 }
-function openFileInfo(info){
-  if(typeof info==='string'){try{info=JSON.parse(info);}catch(_){info=null;}}
-  if(!info||!info.name){toast('File information is unavailable.');return;}
+async function openFileInfo(source){
+  let info=null;
+  if(typeof source==='string'){try{info=JSON.parse(source);}catch(_){info=null;}}
+  else if(source&&typeof source==='object')info=source;
+  const name=info&&info.name;
+  if(!name){toast('File information is unavailable.');return;}
+  try{
+    const res=await fetch('?x=fileinfo&f='+encodeURIComponent(name)+'&dir='+encodeURIComponent(CWD),{credentials:'same-origin',cache:'no-store'});
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data||!data.name)throw new Error((data&&data.error)||'Unavailable');
+    info=data;
+  }catch(_){
+    if(!info.path&&!info.mime){toast('File information is unavailable.');return;}
+  }
   const size=info.bytes===null||info.bytes===undefined?'Not calculated for folders':`${formatBytes(Number(info.bytes)||0)} (${Number(info.bytes||0).toLocaleString()} bytes)`;
   const rows=[
     ['Name',info.name],['Kind',info.kind],['File type',info.type||'-'],
@@ -28475,14 +28623,14 @@ document.addEventListener('contextmenu',e=>{
   const raw=nc?nc.dataset.ctxRaw:row.dataset.ctxRaw||'';
   const type=nc?nc.dataset.ctxType:row.dataset.type||'';
   const perm=(nc?nc.dataset.ctxPerm:row.dataset.ctxPerm)||'';
-  showCtx(e.clientX,e.clientY,{name,isDir,raw,type,perm,info:readFileInfo(row||nc)});
+  showCtx(e.clientX,e.clientY,{name,isDir,raw,type,perm});
 });
 document.addEventListener('click',e=>{if(!e.target.closest('.ctx'))closeCtx();});
 document.addEventListener('scroll',closeCtx,true);
 
 // Context menu actions
 qs('ctx-open')?.addEventListener('click',()=>{closeCtx();doAction('open',ctxData.name,ctxData);});
-qs('ctx-info')?.addEventListener('click',()=>{closeCtx();openFileInfo(ctxData.info);});
+qs('ctx-info')?.addEventListener('click',()=>{closeCtx();openFileInfo(ctxData);});
 qs('ctx-edit')?.addEventListener('click',()=>{closeCtx();doAction('edit',ctxData.name);});
 qs('ctx-dl')?.addEventListener('click',()=>{closeCtx();doAction('dl',ctxData.name,ctxData);});
 qs('ctx-extract')?.addEventListener('click',()=>{const n=String(ctxData.name||'');const e=(n.split('.').pop()||'').toLowerCase();closeCtx();doAction(e==='zip'?'unzip':'tar-x',n);});
@@ -28508,7 +28656,7 @@ document.addEventListener('click',e=>{
   const type=nc?nc.dataset.ctxType:row.dataset.type||'';
   const perm=(nc?nc.dataset.ctxPerm:row.dataset.ctxPerm)||'';
   const r=btn.getBoundingClientRect();
-  showCtx(r.left,r.bottom+4,{name,isDir,raw,type,perm,info:readFileInfo(row)},true);
+  showCtx(r.left,r.bottom+4,{name,isDir,raw,type,perm},true);
 });
 
 /* ═══════════════════════════════════════
@@ -28560,8 +28708,8 @@ function attachLongPress(el){
       const isDir=(row.dataset.isdir||'0')==='1';
       const raw=row.querySelector('[data-ctx-raw]')?.dataset.ctxRaw||'';
       const type=row.dataset.type||row.querySelector('[data-ctx-type]')?.dataset.ctxType||'';
-      const info=readFileInfo(row);
-      const size=Number(info?.bytes)||0;
+      const size=Number(row.dataset.size)||0;
+      const info={name,kind:isDir?'Directory':'File',type:type||'',bytes:isDir?null:size};
       if(navigator.vibrate)navigator.vibrate(40);
       openSheet(name,isDir,raw,type,size,info);
     },550);
