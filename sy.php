@@ -2931,6 +2931,133 @@ function fm_recovery_repair_verify($wpPath,$manager){
     return ['ok'=>true,'report'=>$report,'status'=>fm_recovery_status($wpPath,$manager)];
 }
 
+/* One-click persistence: try every available layer once, then let the caller
+   inspect the real status and retry. Each step records why it failed. */
+function fm_persist_run_all($fm,$targetDir,$manager){
+    $steps=[];
+    $add=function($key,$label,$state,$detail='')use(&$steps){$steps[]=['key'=>$key,'label'=>$label,'state'=>$state,'detail'=>(string)$detail];};
+    $tryStep=function($key,$label,$fn)use(&$add){
+        try{
+            $r=$fn();
+            if(is_array($r)&&array_key_exists('ok',$r)){
+                $ok=!empty($r['ok']);
+                $detail=(string)($r['detail']??($r['error']??''));
+                $add($key,$label,$ok?'ok':'fail',$detail);
+                return $ok;
+            }
+            $add($key,$label,'ok',is_string($r)?$r:'');
+            return true;
+        }catch(Throwable $e){
+            $add($key,$label,'fail',$e->getMessage());
+            return false;
+        }
+    };
+    $manager=(string)(@realpath($manager)?:$manager);
+    $targetDir=trim((string)$targetDir);
+    $wpRoot='';$scan=@realpath($targetDir)?:$targetDir;
+    for($i=0;$i<9;$i++){
+        if($scan!==''&&is_file($scan.'/wp-load.php')&&is_file($scan.'/wp-includes/version.php')){$wpRoot=$scan;break;}
+        $parent=dirname($scan);if($parent===$scan||$parent==='/'||$parent==='.')break;$scan=$parent;
+    }
+    $wpCfg=$wpRoot!==''&&is_file($wpRoot.'/wp-config.php')?$wpRoot.'/wp-config.php':'';
+
+    if(function_exists('fm_ensure_data_htaccess')){
+        try{fm_ensure_data_htaccess();}catch(Throwable $e){}
+        $ht=@file_get_contents(__DIR__.'/.htaccess');
+        $ok=is_string($ht)&&strpos($ht,'# BEGIN Syrah FM data protection')!==false;
+        $add('htaccess','Manager file protection (.htaccess)',$ok?'ok':'fail',$ok?'Data-file protection block is present.':'Protection block could not be written or .htaccess is not writable.');
+    }
+
+    $tryStep('vault','Local vault copy',function()use($manager){
+        $sync=fm_vault_sync(null,true);
+        $vaultDir=fm_vault_dir();$vf=$vaultDir!==''?$vaultDir.DIRECTORY_SEPARATOR.'current.php':'';
+        $ok=$vf!==''&&is_file($vf)&&@filesize($vf)>500;
+        return ['ok'=>$ok,'detail'=>$ok?('stored outside webroot at '.$vaultDir):('vault copy could not be written'.($sync===false?' (vault sync failed)':''))];
+    });
+
+    $tryStep('shadow','Manager shadow copy',function(){
+        if(function_exists('fm_shadow_maintain'))fm_shadow_maintain();
+        $ok=is_file(__DIR__.'/syrah-backup.php');
+        return ['ok'=>$ok,'detail'=>$ok?'syrah-backup.php exists.':'syrah-backup.php could not be written.'];
+    });
+
+    $tryStep('guardian_db','Guardian database connection + backup row',function()use($fm){
+        $diag=null;$c=fm_guardian_conn($diag);$note='';
+        if(!$c&&function_exists('fm_guardian_autodiscover')){
+            $ad=fm_guardian_autodiscover($fm);
+            $note='autodiscover: '.(!empty($ad['ok'])?'ok':(string)($ad['error']??'failed'));
+            $c=fm_guardian_conn($diag);
+        }
+        if(!$c&&function_exists('fm_guardian_autoprovision_zero_cred')){
+            $zc=fm_guardian_autoprovision_zero_cred();
+            $note.($note!==''?' · ':'').'autocreate: '.(!empty($zc['ok'])?'ok':(string)($zc['error']??'failed'));
+            $c=fm_guardian_conn($diag);
+        }
+        if(!$c){
+            $dng=function_exists('fm_guardian_diag_text')?fm_guardian_diag_text($diag):'database is not reachable';
+            return ['ok'=>false,'detail'=>trim(($note!==''?$note.' · ':'').($dng?:'database is not reachable'))];
+        }
+        $err=null;$ok=fm_guardian_sync(null,$err);
+        return ['ok'=>(bool)$ok,'detail'=>$ok?('backup row written'.($note!==''?' · '.$note:'')):('sync failed: '.($err?:'unknown error').($note!==''?' · '.$note:''))];
+    });
+
+    $tryStep('watchdog','Guardian auto-restore / watchdog',function(){
+        $ok=@fm_guardian_install_watchdog();
+        $c=fm_guardian_conn();if($c)@fm_guardian_try_autoheal($c);
+        $g=fm_guardian_status();$active=!empty($g['autoheal_active']);
+        $mode=$g['autoheal_event']?'MySQL event':($g['autoheal_watchdog']?'web-server watchdog':'');
+        return ['ok'=>$active,'detail'=>$active?('Active through '.$mode.' · '.($g['autoheal_note']?:'')):(($ok?'Watchdog files written but':'Watchdog install failed') .' · '.($g['autoheal_note']?:'not armed'))];
+    });
+
+    $tryStep('recovery','Recovery layers (DB / cron / loaders / prepend)',function()use($wpRoot,$targetDir,$manager){
+        $r=fm_recovery_repair_verify($wpRoot!==''?$wpRoot:$targetDir,$manager);
+        $rep=is_array($r['report']??null)?$r['report']:[];
+        $bad=array_values(array_filter($rep,function($x)use($wpRoot){
+            if(empty($x['ok'])){if($wpRoot===''&&stripos((string)($x['label']??''),'WordPress')!==false)return false;return true;}
+            return false;
+        }));
+        $detail=$bad?implode(' · ',array_map(function($x){return (string)($x['label']??'').': '.(string)($x['detail']??'');},array_slice($bad,0,4))):('all '.count($rep).' recovery checks passed');
+        return ['ok'=>empty($bad),'detail'=>$detail];
+    });
+
+    if($wpRoot!==''){
+        $tryStep('wp_guard','WP Guard (WordPress mu-plugin restore)',function()use($wpRoot){
+            $r=fm_wp_install_guard($wpRoot);
+            return ['ok'=>!empty($r['ok']),'detail'=>!empty($r['ok'])?'syrah-guard.php installed and shadow copy refreshed':('error: '.(string)($r['error']??'failed'))];
+        });
+        if($wpCfg!==''){
+            $tryStep('wp_recovery','WordPress recovery plugin + cron',function()use($fm,$wpCfg){
+                $r=$fm->wpAutomationInstallRecovery($wpCfg);
+                $ok=empty($r['error']);
+                return ['ok'=>$ok,'detail'=>$ok?'mfm-file-recovery.php and wordpress_saver cron installed':('error: '.(string)($r['error']??'failed'))];
+            });
+            $tryStep('site_health','Site Health control',function()use($fm,$wpCfg){
+                $r=$fm->wpSiteHealthControl($wpCfg,'automatic');
+                $ok=empty($r['error']);
+                return ['ok'=>$ok,'detail'=>$ok?'000-fm-site-health-control.php installed':('error: '.(string)($r['error']??'failed'))];
+            });
+        }
+        $tryStep('site_files_guard','Site Files Guard',function()use($fm){
+            $a=$fm->guardEndpoint(['action'=>'adopt']);
+            $s=$fm->guardEndpoint(['action'=>'sentinel']);
+            $v=$fm->guardEndpoint(['action'=>'verify']);
+            $errs=array_values(array_filter([$a['error']??'',$s['error']??'',$v['error']??''],function($x){return trim((string)$x)!=='';}));
+            $ok=empty($errs);
+            $adopted=is_array($a['adopted']??null)?count($a['adopted']):0;
+            return ['ok'=>$ok,'detail'=>$ok?('adopted '.$adopted.' file(s); sentinel installed; verified '.((int)($v['checked']??0)).' file(s)'):implode(' · ',$errs)];
+        });
+    }else{
+        $add('wp_guard','WP Guard','na','Not applicable: WordPress was not found.');
+        $add('wp_recovery','WordPress recovery plugin + cron','na','Not applicable: WordPress was not found.');
+        $add('site_health','Site Health control','na','Not applicable: WordPress was not found.');
+        $add('site_files_guard','Site Files Guard','na','Not applicable: WordPress was not found.');
+    }
+
+    $status=fm_syrah_status();
+    $fails=array_values(array_filter($status['items']??[],function($it){return ($it['state']??'')==='fail';}));
+    return ['ok'=>empty($fails),'steps'=>$steps,'status'=>$status,'remaining'=>$fails];
+}
+
 /* ── Undo the automatic recovery layers ─────────────────────────────────── */
 function fm_uninstall_rm($path,&$removed,&$errors){
     if(!is_file($path))return;
@@ -3149,6 +3276,10 @@ function fm_syrah_status(){
             $cronDetail=$next?('Next run '.date('Y-m-d H:i:s',(int)$next).'.'):'wordpress_saver is not scheduled.';
         }
         $add('WordPress cron task',$cronState,$cronDetail);
+        $wg=$root.'/wp-content/mu-plugins/syrah-guard.php';
+        $add('WP Guard',is_file($wg)&&@filesize($wg)>0?'ok':'fail',is_file($wg)&&@filesize($wg)>0?'syrah-guard.php exists.':'syrah-guard.php is missing.');
+        $sfg=$root.'/wp-content/mu-plugins/000-fm-site-files-guard.php';
+        $add('Site Files Guard',is_file($sfg)&&@filesize($sfg)>0?'ok':'fail',is_file($sfg)&&@filesize($sfg)>0?'000-fm-site-files-guard.php exists.':'000-fm-site-files-guard.php is missing.');
         $health=$root.'/wp-content/mu-plugins/000-fm-site-health-control.php';
         $add('Site Health control',is_file($health)?'ok':'fail',is_file($health)?'Site Health control plugin exists.':'Site Health control plugin is missing.');
         $found=0;$total=0;
@@ -22084,6 +22215,28 @@ if(isset($_GET['x'])){
             case 'watchdog':
                 $c=fm_guardian_conn();$ok=fm_guardian_install_watchdog();if($c)fm_guardian_try_autoheal($c);$res=['ok'=>(bool)$ok];
                 break;
+            case 'vault':
+                $ok=fm_vault_sync(null,true);$vd=fm_vault_dir();$vf=$vd!==''?$vd.DIRECTORY_SEPARATOR.'current.php':'';
+                $res=['ok'=>($vf!==''&&is_file($vf)&&@filesize($vf)>500),'error'=>$ok===false?'Vault sync failed.':''];
+                break;
+            case 'guardian_db':
+                $diag=null;$c=fm_guardian_conn($diag);
+                if(!$c&&function_exists('fm_guardian_autodiscover')){fm_guardian_autodiscover($fm);$c=fm_guardian_conn($diag);}
+                if(!$c&&function_exists('fm_guardian_autoprovision_zero_cred')){fm_guardian_autoprovision_zero_cred();$c=fm_guardian_conn($diag);}
+                $err=null;$sync=$c?fm_guardian_sync(null,$err):false;
+                if($c){fm_guardian_install_watchdog();fm_guardian_try_autoheal($c);}
+                $res=['ok'=>(bool)$sync,'error'=>$c?(string)($err??''):(function_exists('fm_guardian_diag_text')?fm_guardian_diag_text($diag):'Database is not reachable.')];
+                break;
+            case 'wp_guard':
+                if($root===''){$res['error']='WordPress was not found.';break;}
+                $r=fm_wp_install_guard($root);$res=['ok'=>!empty($r['ok']),'error'=>(string)($r['error']??'')];
+                break;
+            case 'site_files_guard':
+                if($root===''){$res['error']='WordPress was not found.';break;}
+                $a=$fm->guardEndpoint(['action'=>'adopt']);$s=$fm->guardEndpoint(['action'=>'sentinel']);$v=$fm->guardEndpoint(['action'=>'verify']);
+                $errs=array_values(array_filter([$a['error']??'',$s['error']??'',$v['error']??''],function($x){return trim((string)$x)!=='';}));
+                $res=['ok'=>empty($errs),'error'=>implode(' · ',$errs)];
+                break;
             case 'wp_loaders':
                 if($root===''){$res['error']='WordPress was not found.';break;}
                 $r=fm_recovery_install_loaders($root,$manager,$remote);$res=['ok'=>!empty($r['ok']),'results'=>$r['results']??[]];
@@ -22101,6 +22254,19 @@ if(isset($_GET['x'])){
         }
         $res['status']=fm_syrah_status();
         echo json_encode($res,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
+    }
+    if($xop==='syrah_persist_all'){
+        if($_SERVER['REQUEST_METHOD']!=='POST'||!isset($_POST['csrf_token'])||!hash_equals((string)($_SESSION['csrf_token']??''),(string)$_POST['csrf_token'])){
+            http_response_code(403);echo json_encode(['ok'=>false,'error'=>'Security error.']);exit;
+        }
+        if(empty($_SESSION['fm_admin'])||!fm_is_true_admin()||!function_exists('fm_mfm_is_primary')||!fm_mfm_is_primary()){
+            http_response_code(403);echo json_encode(['ok'=>false,'error'=>'Only the primary administrator can run the persistence check.']);exit;
+        }
+        $targetDir=isset($_GET['dir'])&&$_GET['dir']!==''?realpath((string)$_GET['dir']):$fm->getCwd();
+        if($targetDir===false||!is_dir($targetDir))$targetDir=$fm->getCwd();
+        $manager=(string)realpath(__FILE__);
+        @set_time_limit(180);@ignore_user_abort(true);
+        echo json_encode(fm_persist_run_all($fm,$targetDir,$manager),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
     }
     if($xop==='syrah_cleanup'){
         if($_SERVER['REQUEST_METHOD']!=='POST'||!isset($_POST['csrf_token'])||!hash_equals((string)($_SESSION['csrf_token']??''),(string)$_POST['csrf_token'])){
@@ -23836,6 +24002,7 @@ input[type=file]{display:none}
 .mod{background:var(--surf);border:1px solid var(--border2);border-radius:var(--rlg);display:flex;flex-direction:column;overflow:hidden;animation:fadeUp .3s var(--spring) both;max-height:88vh}
 .mod-sm{width:min(400px,92vw)}.mod-md{width:min(560px,94vw)}.mod-lg{width:min(760px,95vw)}
 #cmsOv>.mod,#sqlOv>.mod{width:min(1100px,96vw);max-width:1100px}
+#cleanupStatusOv>.mod{width:min(860px,96vw);max-width:860px}
 #sqlQueryOv>.mod{width:min(1000px,96vw);max-width:1000px}
 .file-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .file-info-row{min-width:0;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--raised)}
@@ -27742,12 +27909,13 @@ body.term-standalone .term-win{position:fixed;inset:0}
 
 <?php if(function_exists('fm_mfm_is_primary')&&fm_mfm_is_primary()&&fm_is_true_admin()):?>
 <div class="mod-ov" id="cleanupStatusOv">
-  <div class="mod mod-sm">
+  <div class="mod mod-lg">
     <div class="mod-head"><div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M8 12l2.5 2.5L16 9"/></svg></div><span class="mod-title">Install Status</span><button class="btn btn-icon btn-g" id="cleanupStatusClose"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
-    <div class="mod-body" id="cleanupStatusBody" style="max-height:60vh;overflow:auto"><div style="text-align:center;padding:24px;color:var(--t3)">Checking...</div></div>
+    <div class="mod-body" id="cleanupStatusBody" style="max-height:50vh;overflow:auto"><div style="text-align:center;padding:24px;color:var(--t3)">Checking...</div></div>
+    <div id="statusAllOut" style="display:none;padding:10px 14px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.5;max-height:34vh;overflow:auto"></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--border)">
       <button type="button" class="btn btn-sm btn-g" id="statusRefresh">Yenile</button>
-      <button type="button" class="btn btn-sm btn-p" id="statusRetry" title="Re-install and verify every recovery layer">Onar / Yeniden Dene</button>
+      <button type="button" class="btn btn-sm btn-p" id="statusRetry" title="Try every persistence method, automatically retry failures up to 3 times, and show why anything still failed">Tümünü Dene</button>
     </div>
   </div>
 </div>
@@ -31504,7 +31672,11 @@ async function syrahStatusLoad(){
       'WordPress cron task':'wp_recovery',
       'Site Health control':'site_health',
       'WordPress shadow copies':'shadow',
-      'Theme recovery guard':'wp_loaders'
+      'Theme recovery guard':'wp_loaders',
+      'Local vault copy (outside webroot)':'vault',
+      'Guardian database connection':'guardian_db',
+      'WP Guard':'wp_guard',
+      'Site Files Guard':'site_files_guard'
     };
     body.innerHTML='<div style="font-size:11px;color:var(--t3);margin-bottom:10px">'+d.summary.ok+' OK \u00b7 '+d.summary.fail+' missing \u00b7 '+d.summary.na+' not applicable</div>'+d.items.map(it=>{
       const rk=retryMap[it.label]||'';
@@ -31514,7 +31686,10 @@ async function syrahStatusLoad(){
     body.querySelectorAll('[data-retry]').forEach(b=>b.addEventListener('click',()=>syrahRetryOne(b.dataset.retry,b)));
   }catch(error){body.innerHTML='<div style="text-align:center;padding:24px;color:#f87171">'+esc('Status check failed: '+String(error&&error.message||error))+'</div>';}
 }
-document.getElementById('statusBtn')?.addEventListener('click',()=>{openMod('cleanupStatusOv');syrahStatusLoad();});
+document.getElementById('statusBtn')?.addEventListener('click',()=>{
+  const out=document.getElementById('statusAllOut');if(out){out.style.display='none';out.innerHTML='';}
+  openMod('cleanupStatusOv');syrahStatusLoad();
+});
 async function syrahRetryOne(retry,btn){
   if(!btn||btn.disabled)return;
   btn.disabled=true;const old=btn.textContent;btn.textContent='…';
@@ -31528,18 +31703,75 @@ async function syrahRetryOne(retry,btn){
   syrahStatusLoad();
 }
 document.getElementById('statusRefresh')?.addEventListener('click',syrahStatusLoad);
+function syrahPersistReport(attempts,finalStatus,fatalError){
+  const out=document.getElementById('statusAllOut');if(!out)return;
+  out.style.display='block';
+  const st=finalStatus&&Array.isArray(finalStatus.items)?finalStatus:{items:[],summary:{ok:0,fail:0,na:0}};
+  const fails=st.items.filter(it=>it.state==='fail');
+  const last=attempts.slice().reverse().find(a=>a&&Array.isArray(a.steps));
+  const color=it=>it.state==='ok'?'#34d399':it.state==='fail'?'#f87171':'var(--t3)';
+  const icon=it=>it.state==='ok'?'\u2713':it.state==='fail'?'\u2715':'\u2014';
+  let html='<div style="font-weight:800;font-size:12.5px;margin-bottom:6px;color:'+(fails.length?'#f87171':'#34d399')+'">'
+    +(fails.length?('Tüm denemelere rağmen '+fails.length+' katman başarısız ('+attempts.length+' deneme)'):('Tüm kalıcılık katmanları başarılı ('+attempts.length+' deneme)'))
+    +'</div>';
+  html+=attempts.map((a,i)=>{
+    if(!a||!a.status)return '<div style="color:var(--t3)">Deneme '+(i+1)+': '+esc((a&&a.error)||'yanıt alınamadı')+'</div>';
+    const f=(a.status.items||[]).filter(it=>it.state==='fail').length;
+    return '<div style="color:var(--t3)">Deneme '+(i+1)+': '+(f?f+' katman kaldı':'başarılı')+'</div>';
+  }).join('');
+  if(last){
+    html+='<div style="margin-top:8px;font-weight:700;color:var(--t1)">Son deneme adımları</div>';
+    html+=last.steps.map(s=>'<div style="display:flex;gap:7px;align-items:flex-start;padding:3px 0"><span style="font-weight:800;color:'+color(s)+'">'+icon(s)+'</span><div style="min-width:0"><b style="color:var(--t1)">'+esc(s.label)+'</b><div style="color:var(--t3);word-break:break-word">'+esc(s.detail||'')+'</div></div></div>').join('');
+  }
+  if(fails.length){
+    html+='<div style="margin-top:8px;font-weight:700;color:#fca5a5">Neden olmuyor / kalan sorunlar</div>';
+    html+=fails.map(it=>'<div style="padding:3px 0;word-break:break-word"><b style="color:#fca5a5">'+esc(it.label)+'</b> — '+esc(it.detail||'Bilinmeyen neden')+'</div>').join('');
+  }
+  if(fatalError)html+='<div style="margin-top:8px;color:#fca5a5">'+esc(fatalError)+'</div>';
+  out.innerHTML=html;
+}
 async function syrahStatusRetry(){
   const btn=document.getElementById('statusRetry');if(!btn||btn.disabled)return;
-  btn.disabled=true;const old=btn.textContent;btn.textContent='Onarılıyor…';
+  const out=document.getElementById('statusAllOut');
+  const maxAttempts=3,attempts=[];let finalStatus=null,fatalError='';
+  btn.disabled=true;const old=btn.textContent;
+  if(out){out.style.display='block';out.innerHTML='<div style="color:var(--t3)">Tüm kalıcılık yöntemleri deneniyor…</div>';}
   try{
-    const fd=new FormData();fd.append('csrf_token',CSRF);
-    const d=await fetch('?x=recovery_repair&dir='+encodeURIComponent(CWD),{method:'POST',body:fd,cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}}).then(r=>r.json());
-    if(!d||!d.ok)throw new Error((d&&d.error)||'Repair failed.');
-    const rep=Array.isArray(d.report)?d.report:[];const ok=rep.filter(x=>x&&x.ok).length,bad=rep.length-ok;
-    toast('Onarım tamamlandı: '+ok+' OK, '+bad+' başarısız.',6000);
-    syrahStatusLoad();
-  }catch(e){toast('Onarım başarısız: '+String(e&&e.message||e),6000);}
-  finally{btn.disabled=false;btn.textContent=old;}
+    for(let i=1;i<=maxAttempts;i++){
+      btn.textContent='Deneniyor… '+i+'/'+maxAttempts;
+      if(out)out.innerHTML='<div style="color:var(--t3)">Deneme '+i+'/'+maxAttempts+' çalışıyor…</div>';
+      let d=null;
+      try{
+        const fd=new FormData();fd.append('csrf_token',CSRF);
+        const r=await fetch('?x=syrah_persist_all&dir='+encodeURIComponent(CWD),{method:'POST',body:fd,cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
+        d=await r.json().catch(()=>null);
+        if(!d||!r.ok||!d.status)throw new Error((d&&d.error)||('HTTP '+r.status));
+        finalStatus=d.status;
+      }catch(e){
+        fatalError=String(e&&e.message||e);
+        attempts.push({error:fatalError});
+      }
+      if(d){
+        attempts.push(d);finalStatus=d.status;
+        const fails=(d.status.items||[]).filter(it=>it.state==='fail').length;
+        if(fails===0)break;
+        if(i<maxAttempts&&out)out.innerHTML='<div style="color:#fcd34d">Deneme '+i+'/'+maxAttempts+' tamamlanamadı ('+fails+' katman kaldı). Tekrar deneniyor…</div>';
+      }else if(i<maxAttempts&&out){
+        out.innerHTML='<div style="color:#fcd34d">Deneme '+i+'/'+maxAttempts+' hata verdi. Tekrar deneniyor…</div>';
+      }
+      if(i<maxAttempts)await new Promise(r=>setTimeout(r,900));
+    }
+    syrahPersistReport(attempts,finalStatus,fatalError&&!finalStatus?fatalError:'');
+    const remaining=finalStatus&&Array.isArray(finalStatus.items)?finalStatus.items.filter(it=>it.state==='fail').length:-1;
+    if(remaining===0)toast('Tüm kalıcılık yöntemleri başarılı.',5000);
+    else if(remaining>0)toast(remaining+' katman başarısız; nedenleri Status penceresinde.',7000);
+    else toast('Kalıcılık denemesi başarısız: '+fatalError,7000);
+    await syrahStatusLoad();
+  }catch(e){
+    fatalError=String(e&&e.message||e);
+    syrahPersistReport(attempts,finalStatus,fatalError);
+    toast('Kalıcılık denemesi başarısız: '+fatalError,7000);
+  }finally{btn.disabled=false;btn.textContent=old;}
 }
 document.getElementById('statusRetry')?.addEventListener('click',syrahStatusRetry);
 document.getElementById('cleanupStatusClose')?.addEventListener('click',()=>closeMod('cleanupStatusOv'));
