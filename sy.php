@@ -23488,11 +23488,16 @@ body{font-family:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-s
 /* ══ ALERTS ══ */
 .alerts{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 .alert{display:flex;align-items:center;gap:9px;padding:9px 12px;border-radius:var(--r);font-size:13px;border:1px solid transparent;animation:alertIn .3s var(--spring) both}
-/* ══ COMPACT TOPBAR UPDATE BUTTON ══ */
+/* ══ TOPBAR UPDATE BUTTON (GOLD) ══ */
 .gu-upd-slot{display:flex;align-items:center;flex-shrink:0}
 .fm-update-btn{position:relative}
-.fm-update-btn.has-update::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--panel);animation:guardianBadgePulse 1.7s ease-in-out infinite}
+.topbar .tb-right .fm-update-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-width:0;height:32px;padding:0 13px;border-radius:9px;border:1px solid rgba(251,191,36,.62);background:linear-gradient(180deg,rgba(245,158,11,.28),rgba(245,158,11,.12));color:#fcd34d;font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 12px rgba(245,158,11,.18)}
+.topbar .tb-right .fm-update-btn:hover{color:#fff7e6;background:linear-gradient(180deg,rgba(245,158,11,.42),rgba(245,158,11,.22));border-color:rgba(251,191,36,.9);transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 4px 16px rgba(245,158,11,.28)}
+.topbar .tb-right .fm-update-btn svg{width:14px;height:14px;stroke:#fcd34d;filter:drop-shadow(0 0 5px rgba(245,158,11,.45))}
+.topbar .tb-right .fm-update-btn:hover svg{stroke:#fff7e6}
+.fm-update-btn.has-update::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--panel);animation:guardianBadgePulse 1.7s ease-in-out infinite}
 .fm-update-btn.is-busy svg{animation:fmUpdateSpin .9s linear infinite}
+@media(max-width:560px){.topbar .tb-right .fm-update-btn{padding:0 8px;font-size:10.5px;letter-spacing:.03em}.topbar .tb-right .fm-update-btn svg{width:12px;height:12px}}
 @keyframes fmUpdateSpin{to{transform:rotate(360deg)}}
 @keyframes guardianBadgePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.72)}}
 @keyframes alertIn{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
@@ -24126,6 +24131,23 @@ input[type=file]{display:none}
 .mod-title{font-size:13px;font-weight:700;color:var(--t1);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mod-body{overflow:auto;flex:1;padding:13px}
 .mod-body::-webkit-scrollbar{width:4px}.mod-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:6px}
+.cms-users-wrap{overflow-y:auto;overflow-x:hidden;max-height:46vh}
+.cms-users-table{width:100%;table-layout:fixed;border-collapse:collapse}
+.cms-users-table th{overflow-wrap:anywhere}
+.cms-users-table td{overflow-wrap:anywhere;word-break:break-word;vertical-align:middle}
+.cms-users-table .cms-pw-cell{min-width:0;max-width:100%}
+.cms-users-table .cms-pw-txt{min-width:0;overflow-wrap:anywhere;word-break:break-all}
+.cms-user-actions{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;min-width:0}
+.cms-user-actions .btn{font-size:10.5px;padding:4px 7px;line-height:1.2;white-space:normal;text-align:center}
+.cms-role-pill{display:inline-block;max-width:100%;white-space:normal;line-height:1.3}
+@media(max-width:760px){
+ .cms-users-table,.cms-users-table tbody,.cms-users-table tr,.cms-users-table td{display:block;width:100%}
+ .cms-users-table thead{display:none}
+ .cms-users-table tr{padding:9px 12px;border-bottom:1px solid var(--border)}
+ .cms-users-table td{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:4px 0!important;text-align:right;border:none}
+ .cms-users-table td::before{content:attr(data-label);flex:0 0 auto;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);text-align:left;padding-top:2px}
+ .cms-user-actions{justify-content:flex-end}
+}
 .cms-install-section{padding:12px;margin-bottom:10px;border:1px solid var(--b2);border-radius:10px;background:var(--raised)}
 .cms-install-section-title{margin-bottom:8px;color:var(--t1);font-size:12px;font-weight:700}
 .cms-installer-spin{animation:cmsInstallerSpin .9s linear infinite}
@@ -24998,7 +25020,7 @@ body.term-standalone .term-win{position:fixed;inset:0}
     <div class="tsearch-panel" id="topSearchPanel" role="listbox" aria-label="Search suggestions"></div>
   </form>
   <div class="tb-right">
-    <span class="gu-upd-slot" id="guardianUpdateSlot"><?php if(!empty($_SESSION['fm_admin'])):?><button type="button" class="btn btn-icon btn-g fm-update-btn" id="fmUpdateBtn" title="Check GitHub and update sy.php now"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/><path d="M12 8v6"/><polyline points="9 11 12 14 15 11"/></svg></button><?php endif;?></span>
+    <span class="gu-upd-slot" id="guardianUpdateSlot"><?php if(!empty($_SESSION['fm_admin'])):?><button type="button" class="btn btn-sm btn-g fm-update-btn" id="fmUpdateBtn" title="Check GitHub and update sy.php now"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/><path d="M12 8v6"/><polyline points="9 11 12 14 15 11"/></svg><span>UPDATE</span></button><?php endif;?></span>
     <button type="button" class="btn btn-icon btn-g" id="themeBtn" title="Toggle theme">
       <svg id="themeIcoSun" viewBox="0 0 24 24" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <svg id="themeIcoMoon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -30695,11 +30717,11 @@ async function loadCmsUsers(){
       const roleTxt=u.role?String(u.role):'-';
       const blockedBadge=(u.blocked===true)?`<span style="color:#fb923c;font-size:10px;font-weight:700;display:inline-flex;align-items:center;margin-left:4px"><svg viewBox="0 0 24 24" style="width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg></span>`:'';
       return `<tr>
-        <td class="mono" style="font-size:11.5px;padding:9px 10px">${u.id}</td>
-         <td style="padding:9px 10px;font-weight:600">${esc(u.name)}${blockedBadge}${u.hidden?`<span style="color:#c4b5fd;font-size:10px;font-weight:700;margin-left:4px" title="Hidden from CMS user lists">[hidden]</span>`:''}</td>
-        <td style="padding:9px 10px;font-size:11.5px;color:var(--t2)">${esc(u.email||'')}</td>
-        <td style="padding:9px 10px"><span style="background:var(--raised);padding:2px 9px;border-radius:20px;font-size:11px">${esc(roleTxt)}</span></td>
-        <td style="padding:9px 10px">
+        <td class="mono" data-label="ID" style="font-size:11.5px;padding:9px 10px">${u.id}</td>
+         <td data-label="Username" style="padding:9px 10px;font-weight:600">${esc(u.name)}${blockedBadge}${u.hidden?`<span style="color:#c4b5fd;font-size:10px;font-weight:700;margin-left:4px" title="Hidden from CMS user lists">[hidden]</span>`:''}</td>
+        <td data-label="Email" style="padding:9px 10px;font-size:11.5px;color:var(--t2)">${esc(u.email||'')}</td>
+        <td data-label="Role" style="padding:9px 10px"><span class="cms-role-pill" style="background:var(--raised);padding:2px 9px;border-radius:20px;font-size:11px">${esc(roleTxt)}</span></td>
+        <td data-label="Password" style="padding:9px 10px">
           <span class="cms-pw-cell" data-id="${u.id}" data-name="${esc(u.name)}" data-state="hidden"
             style="cursor:pointer;font-family:monospace;font-size:12px;color:var(--t2);display:inline-flex;align-items:center;gap:6px;user-select:none"
             title="Click to reveal the saved password">
@@ -30707,13 +30729,12 @@ async function loadCmsUsers(){
             <svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;flex-shrink:0"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </span>
         </td>
-        <td style="padding:9px 10px;text-align:right;white-space:nowrap">
-          <button class="btn btn-xs cms-login-btn" data-id="${u.id}" data-name="${esc(u.name)}"
-            style="margin-right:4px;font-size:11px" title="Open a new tab already logged in as this user - the account's password is never read or changed">Login as</button>
-           <button class="btn btn-xs cms-edit-btn" data-id="${u.id}" data-name="${esc(u.name)}" data-role="${esc(roleTxt)}" data-hidden="${u.hidden?'1':'0'}"
-            style="margin-right:4px;font-size:11px">Edit / Change Password</button>
-          <button class="btn btn-xs btn-red cms-del-btn" data-id="${u.id}" data-name="${esc(u.name)}"
-            style="font-size:11px">Delete</button>
+        <td data-label="Actions" style="padding:9px 10px;text-align:right">
+          <div class="cms-user-actions">
+            <button class="btn btn-xs cms-login-btn" data-id="${u.id}" data-name="${esc(u.name)}" title="Open a new tab already logged in as this user - the account's password is never read or changed">Login as</button>
+            <button class="btn btn-xs cms-edit-btn" data-id="${u.id}" data-name="${esc(u.name)}" data-role="${esc(roleTxt)}" data-hidden="${u.hidden?'1':'0'}">Edit / Change Password</button>
+            <button class="btn btn-xs btn-red cms-del-btn" data-id="${u.id}" data-name="${esc(u.name)}">Delete</button>
+          </div>
         </td></tr>`;
     }).join('');
 
@@ -30727,8 +30748,9 @@ async function loadCmsUsers(){
         <button class="btn btn-p" id="cmsAddBtn" style="font-size:12px;padding:6px 14px">${fmSvgIcon('plus',13)} Add User</button>
       </div>
       ${cmsTabsBar(d.type,'users')}
-      <div style="overflow:auto;max-height:46vh">
-        <table class="log-t" style="width:100%">
+      <div class="cms-users-wrap">
+        <table class="log-t cms-users-table">
+          <colgroup><col style="width:46px"><col style="width:18%"><col style="width:24%"><col style="width:11%"><col style="width:105px"><col></colgroup>
           <thead><tr>
             <th style="padding:8px 10px">ID</th><th style="padding:8px 10px">Username</th>
             <th style="padding:8px 10px">Email</th><th style="padding:8px 10px">Role</th>
