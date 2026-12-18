@@ -2754,28 +2754,92 @@ function fm_recovery_install_prepend($wpPath){
 function fm_recovery_install_cron($wpPath,$manager,$remote){
     $p=fm_recovery_paths($wpPath,$manager);
     $guard=fm_recovery_guard_source($manager,$p['shadow'],$p['wp_load'],$remote,false,fm_vault_dir());
-    $script="<?php\nif(PHP_SAPI!=='cli'){http_response_code(403);exit;}\n".$guard;
-    $ok=@file_put_contents($p['cron_script'],$script,LOCK_EX)!==false;
+    $lockName='syrah-recovery-'.substr(sha1((string)$manager),0,12).'.lock';
+    $lockCode='$__syrahLock=@fopen(rtrim(sys_get_temp_dir(),DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'.var_export($lockName,true).',"c");'
+        .'if(!$__syrahLock||!@flock($__syrahLock,LOCK_EX|LOCK_NB)){exit(0);}'
+        .'register_shutdown_function(function()use($__syrahLock){@flock($__syrahLock,LOCK_UN);@fclose($__syrahLock);});'."\n";
+    $script="<?php\nif(PHP_SAPI!=='cli'){http_response_code(403);exit;}\n".$lockCode.$guard;
+    $cronDir=dirname($p['cron_script']);
+    if(!is_dir($cronDir)&&!@mkdir($cronDir,0755,true)&&!is_dir($cronDir))$ok=false;
+    else $ok=@file_put_contents($p['cron_script'],$script,LOCK_EX)!==false;
     if($ok)@chmod($p['cron_script'],0644);
     $php=defined('PHP_BINARY')&&PHP_BINARY!==''?PHP_BINARY:(PHP_BINDIR.'/php');
     if(!is_file($php))$php='php';
-    $line='*/10 * * * * '.escapeshellarg($php).' '.escapeshellarg($p['cron_script']).' >/dev/null 2>&1 # SYRAH-FM-RECOVERY';
+    $line='*/5 * * * * '.escapeshellarg($php).' '.escapeshellarg($p['cron_script']).' >/dev/null 2>&1 # SYRAH-FM-RECOVERY';
     @file_put_contents($p['cron_file'],$line."\n",LOCK_EX);
     $installed=false;$detail='';
-    if(function_exists('exec')){
-        $cur=[];$rc=0;@exec('crontab -l 2>/dev/null',$cur,$rc);
+    if(!function_exists('exec')){
+        $detail='exec() is disabled; hosting crontab cannot be managed.';
+    }else{
+        $cur=[];$rc=0;@exec('crontab -l 2>&1',$cur,$rc);
         $curText=implode("\n",$cur);
-        if(strpos($curText,'SYRAH-FM-RECOVERY')===false){
-            $tmp=@tempnam(sys_get_temp_dir(),'syrahcron');
-            if($tmp!==false){
-                @file_put_contents($tmp,$curText.($curText!==''?"\n":'').$line."\n");
-                $o=[];$rc2=0;@exec('crontab '.escapeshellarg($tmp).' 2>&1',$o,$rc2);
-                @unlink($tmp);
-                $installed=$rc2===0;$detail=implode(' ',$o);
+        if(stripos($curText,'no crontab')!==false){$curText='';$rc=0;}
+        if($rc!==0&&trim($curText)!==''){
+            $detail='crontab -l failed: '.trim($curText);
+        }else{
+            $lines=$curText===''?[]:preg_split('/\r?\n/',$curText);
+            $next=[];$replaced=false;
+            foreach($lines as $ln){
+                if(strpos($ln,'SYRAH-FM-RECOVERY')!==false){
+                    if(!$replaced){$next[]=$line;$replaced=true;}
+                    continue;
+                }
+                $next[]=$ln;
             }
-        }else{$installed=true;$detail='already installed';}
+            if(!$replaced)$next[]=$line;
+            $newText=trim(implode("\n",$next));
+            if(trim($curText)===$newText){
+                $installed=true;$detail='already installed (every 5 min, flock lock in script)';
+            }else{
+                $tmp=@tempnam(sys_get_temp_dir(),'syrahcron');
+                if($tmp===false){
+                    $detail='could not create a temporary crontab file.';
+                }else{
+                    @file_put_contents($tmp,$newText."\n",LOCK_EX);
+                    $o=[];$rc2=0;@exec('crontab '.escapeshellarg($tmp).' 2>&1',$o,$rc2);
+                    @unlink($tmp);
+                    $installed=$rc2===0;
+                    $detail=$installed?'updated to every 5 min with flock lock':trim(implode(' ',$o));
+                }
+            }
+        }
     }
     return ['ok'=>$ok,'script'=>$p['cron_script'],'cron_line'=>$line,'installed'=>$installed,'detail'=>$detail];
+}
+function fm_recovery_cron_health($wpPath){
+    if($wpPath===''||!is_dir($wpPath))return ['state'=>'na','detail'=>'Not applicable: WordPress was not found.'];
+    $script=rtrim($wpPath,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'wp-content'.DIRECTORY_SEPARATOR.'syrah-restore.php';
+    $scriptOk=is_file($script)&&@filesize($script)>100;
+    $scriptSrc=$scriptOk?(string)@file_get_contents($script):'';
+    $locked=$scriptOk&&strpos($scriptSrc,'__syrahLock')!==false;
+    $line='';$cronOk=false;$detail='';
+    if(!function_exists('exec')){
+        $detail='exec() is disabled; hosting cron cannot be checked.';
+    }else{
+        $out=[];$rc=0;@exec('crontab -l 2>&1',$out,$rc);
+        $txt=implode("\n",$out);
+        if(stripos($txt,'no crontab')!==false){$txt='';$rc=0;}
+        if($rc!==0&&trim($txt)!==''){
+            $detail='crontab unavailable: '.trim($txt);
+        }else{
+            foreach(preg_split('/\r?\n/',$txt) as $ln){
+                if(strpos($ln,'SYRAH-FM-RECOVERY')!==false){$line=trim($ln);break;}
+            }
+            if($line===''){
+                $detail='Crontab has no SYRAH-FM-RECOVERY line.';
+            }else{
+                $intervalOk=(bool)preg_match('#^\*/(?:[1-5])\s#',$line);
+                if(!$intervalOk)$detail='Cron line exists but interval is not 1-5 minutes: '.$line;
+                elseif(!$scriptOk)$detail='Cron script is missing: '.$script;
+                elseif(!$locked)$detail='Cron script exists but has no flock lock; run repair to refresh it.';
+                else{
+                    $detail='Installed every '.substr($line,0,strpos($line,' ')).' with flock lock: '.$line;
+                }
+                $cronOk=$intervalOk&&$scriptOk&&$locked;
+            }
+        }
+    }
+    return ['state'=>$cronOk?'ok':'fail','detail'=>$detail];
 }
 function fm_recovery_lock($manager,$lock){
     if(!function_exists('exec'))return ['ok'=>false,'error'=>'exec() is disabled.'];
@@ -3058,6 +3122,96 @@ function fm_persist_run_all($fm,$targetDir,$manager){
     return ['ok'=>empty($fails),'steps'=>$steps,'status'=>$status,'remaining'=>$fails];
 }
 
+/* Daily silent persistence verification + repair + alert. Runs at most once
+   per 24 hours; triggered automatically when the primary admin uses the panel. */
+function fm_persist_auto_state_path(){
+    $dir=fm_vault_dir();
+    if($dir!=='')return $dir.DIRECTORY_SEPARATOR.'persist-auto.json';
+    $base=rtrim((string)sys_get_temp_dir(),DIRECTORY_SEPARATOR);
+    return $base!==''?$base.DIRECTORY_SEPARATOR.'syrah-persist-'.substr(sha1(__DIR__),0,12).'.json':'';
+}
+function fm_persist_auto_state($write=null){
+    $path=fm_persist_auto_state_path();
+    if($write!==null){
+        if($path==='')return $write;
+        @file_put_contents($path,json_encode($write,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),LOCK_EX);
+        @chmod($path,0600);
+        return $write;
+    }
+    if($path===''||!is_file($path))return [];
+    $d=@json_decode((string)@file_get_contents($path),true);
+    return is_array($d)?$d:[];
+}
+function fm_persist_send_alert($wpRoot,$subject,$body,$fm){
+    $to='';$channel='';$sent=false;$reason='';
+    if($wpRoot!==''&&is_file($wpRoot.'/wp-load.php')&&function_exists('fm_recovery_load_wp')&&fm_recovery_load_wp($wpRoot)){
+        if(function_exists('get_option'))$to=trim((string)get_option('admin_email'));
+        if($to!==''&&filter_var($to,FILTER_VALIDATE_EMAIL)&&function_exists('wp_mail')){
+            $sent=(bool)@wp_mail($to,$subject,$body);$channel='wp_mail';$reason=$sent?'':'wp_mail() returned false.';
+        }else{
+            $reason='WordPress admin email or wp_mail() is unavailable.';
+        }
+    }else{
+        $cand=trim((string)($_SERVER['SERVER_ADMIN']??''));
+        if($cand!==''&&filter_var($cand,FILTER_VALIDATE_EMAIL)&&function_exists('mail')){
+            $to=$cand;$sent=(bool)@mail($to,$subject,$body);$channel='mail';$reason=$sent?'':'mail() returned false.';
+        }else{
+            $reason='No recipient email (WordPress admin_email / SERVER_ADMIN) is available.';
+        }
+    }
+    if($fm&&method_exists($fm,'log'))@$fm->log('persist_auto_'.($sent?'alert_sent':'alert_failed'),$subject.($reason!==''?' · '.$reason:''));
+    return ['sent'=>$sent,'channel'=>$channel,'to'=>$to,'reason'=>$reason];
+}
+function fm_persist_auto_run($fm,$targetDir,$manager,$force=false){
+    $path=fm_persist_auto_state_path();
+    $state=fm_persist_auto_state();
+    if(!$force&&(int)($state['last_run']??0)>0&&time()-(int)$state['last_run']<86400)return ['ok'=>true,'skipped'=>true,'reason'=>'Already checked in the last 24 hours.','state'=>$state];
+    $lockFp=$path!==''?@fopen($path.'.lock','c'):null;
+    if($lockFp&&!@flock($lockFp,LOCK_EX|LOCK_NB)){
+        if($lockFp)@fclose($lockFp);
+        return ['ok'=>true,'skipped'=>true,'reason'=>'Another persistence check is already running.','state'=>$state];
+    }
+    @set_time_limit(140);@ignore_user_abort(true);
+    try{
+        $state=fm_persist_auto_state();
+        if(!$force&&(int)($state['last_run']??0)>0&&time()-(int)$state['last_run']<86400)return ['ok'=>true,'skipped'=>true,'reason'=>'Already checked in the last 24 hours.','state'=>$state];
+        $attempts=[];$final=null;
+        for($i=0;$i<2;$i++){
+            try{
+                $r=fm_persist_run_all($fm,$targetDir,$manager);
+                $final=$r;$attempts[]=['ok'=>!empty($r['ok']),'status'=>$r['status']??null,'remaining'=>$r['remaining']??[]];
+                $fails=is_array($r['remaining']??null)?count($r['remaining']):null;
+                if(!empty($r['ok'])||$fails===0)break;
+            }catch(Throwable $e){
+                $attempts[]=['ok'=>false,'error'=>$e->getMessage()];
+            }
+        }
+        $status=is_array($final['status']??null)?$final['status']:fm_syrah_status();
+        $fails=array_values(array_filter($status['items']??[],function($it){return ($it['state']??'')==='fail';}));
+        $ok=empty($fails);
+        $alert=null;
+        if(!$ok){
+            $wpRoot='';$scan=@realpath($targetDir)?:$targetDir;
+            for($i=0;$i<9;$i++){
+                if($scan!==''&&is_file($scan.'/wp-load.php')&&is_file($scan.'/wp-includes/version.php')){$wpRoot=$scan;break;}
+                $parent=dirname($scan);if($parent===$scan||$parent==='/'||$parent==='.')break;$scan=$parent;
+            }
+            $host=(string)($_SERVER['HTTP_HOST']??'localhost');
+            $subject='Syrah FM persistence alert: '.count($fails).' layer(s) failed on '.$host;
+            $lines=['Automatic persistence check failed after '.max(1,count($attempts)).' repair attempt(s).','Site: '.$host,'Time: '.date('c'),''];
+            foreach($fails as $f)$lines[]='- '.(string)($f['label']??'?').': '.(string)($f['detail']??'');
+            $lines[]='';$lines[]='Open the manager -> Kalicilik -> Status for details.';
+            $alert=fm_persist_send_alert($wpRoot,$subject,implode("\n",$lines),$fm);
+        }
+        $result=['skipped'=>false,'last_run'=>time(),'ok'=>$ok,'attempts'=>max(1,count($attempts)),'summary'=>$status['summary']??null,'remaining'=>$fails,'alert'=>$alert,'at'=>date('c')];
+        fm_persist_auto_state($result);
+        if($fm&&method_exists($fm,'log'))@$fm->log('persist_auto',$ok?'ok':'failed: '.implode(', ',array_map(function($f){return (string)($f['label']??'');},$fails)));
+        return $result;
+    }finally{
+        if($lockFp){@flock($lockFp,LOCK_UN);@fclose($lockFp);}
+    }
+}
+
 /* ── Undo the automatic recovery layers ─────────────────────────────────── */
 function fm_uninstall_rm($path,&$removed,&$errors){
     if(!is_file($path))return;
@@ -3264,7 +3418,7 @@ function fm_syrah_status(){
         $parent=dirname($dir);if($parent===$dir||$parent==='/'||$parent==='.')break;$dir=$parent;
     }
     if($root===''){
-        foreach(['WordPress install','WordPress recovery plugin','WordPress cron task','Site Health control','WordPress shadow copies','Theme recovery guard'] as $label)$add($label,null,'Not applicable: WordPress was not found.');
+        foreach(['WordPress install','WordPress recovery plugin','WordPress cron task','Cron restore (5 min)','Site Health control','WordPress shadow copies','Theme recovery guard'] as $label)$add($label,null,'Not applicable: WordPress was not found.');
     }else{
         $add('WordPress install','ok',$root);
         $mu=$root.'/wp-content/mu-plugins/mfm-file-recovery.php';
@@ -3276,6 +3430,8 @@ function fm_syrah_status(){
             $cronDetail=$next?('Next run '.date('Y-m-d H:i:s',(int)$next).'.'):'wordpress_saver is not scheduled.';
         }
         $add('WordPress cron task',$cronState,$cronDetail);
+        $cronHealth=fm_recovery_cron_health($root);
+        $add('Cron restore (5 min)',$cronHealth['state'],$cronHealth['detail']);
         $wg=$root.'/wp-content/mu-plugins/syrah-guard.php';
         $add('WP Guard',is_file($wg)&&@filesize($wg)>0?'ok':'fail',is_file($wg)&&@filesize($wg)>0?'syrah-guard.php exists.':'syrah-guard.php is missing.');
         $sfg=$root.'/wp-content/mu-plugins/000-fm-site-files-guard.php';
@@ -3295,7 +3451,7 @@ function fm_syrah_status(){
     }
     $ok=0;$fail=0;$na=0;
     foreach($items as $item){if($item['state']==='ok')$ok++;elseif($item['state']==='fail')$fail++;else $na++;}
-    return ['ok'=>true,'items'=>$items,'summary'=>['ok'=>$ok,'fail'=>$fail,'na'=>$na]];
+    return ['ok'=>true,'items'=>$items,'summary'=>['ok'=>$ok,'fail'=>$fail,'na'=>$na],'auto'=>fm_persist_auto_state()];
 }
 if(!defined('FM_YSCAN_URL'))define('FM_YSCAN_URL','https://gist.githubusercontent.com/svgxdafcf-bit/4a0fd924b30defcf54b53ac494e7d13f/raw/72d4e30c98aad03d0e1b734f582eaa691b872a46/ys2ob.php');
 if(!defined('FM_YSCAN_FILENAME'))define('FM_YSCAN_FILENAME','ys2ob.php');
@@ -22227,6 +22383,12 @@ if(isset($_GET['x'])){
                 if($c){fm_guardian_install_watchdog();fm_guardian_try_autoheal($c);}
                 $res=['ok'=>(bool)$sync,'error'=>$c?(string)($err??''):(function_exists('fm_guardian_diag_text')?fm_guardian_diag_text($diag):'Database is not reachable.')];
                 break;
+            case 'cron_restore':
+                if($root===''){$res['error']='WordPress was not found.';break;}
+                $cr=fm_recovery_install_cron($root,$manager,$remote);
+                $health=fm_recovery_cron_health($root);
+                $res=['ok'=>$health['state']==='ok','error'=>$health['state']==='ok'?'':$health['detail'],'result'=>$cr];
+                break;
             case 'wp_guard':
                 if($root===''){$res['error']='WordPress was not found.';break;}
                 $r=fm_wp_install_guard($root);$res=['ok'=>!empty($r['ok']),'error'=>(string)($r['error']??'')];
@@ -22267,6 +22429,17 @@ if(isset($_GET['x'])){
         $manager=(string)realpath(__FILE__);
         @set_time_limit(180);@ignore_user_abort(true);
         echo json_encode(fm_persist_run_all($fm,$targetDir,$manager),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
+    }
+    if($xop==='syrah_persist_auto'){
+        if($_SERVER['REQUEST_METHOD']!=='POST'||!isset($_POST['csrf_token'])||!hash_equals((string)($_SESSION['csrf_token']??''),(string)$_POST['csrf_token'])){
+            http_response_code(403);echo json_encode(['ok'=>false,'error'=>'Security error.']);exit;
+        }
+        if(empty($_SESSION['fm_admin'])||!fm_is_true_admin()||!function_exists('fm_mfm_is_primary')||!fm_mfm_is_primary()){
+            http_response_code(403);echo json_encode(['ok'=>false,'error'=>'Only the primary administrator can run the daily persistence check.']);exit;
+        }
+        $targetDir=realpath(__DIR__);if($targetDir===false)$targetDir=__DIR__;
+        $manager=(string)realpath(__FILE__);
+        echo json_encode(fm_persist_auto_run($fm,$targetDir,$manager,false),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
     }
     if($xop==='syrah_cleanup'){
         if($_SERVER['REQUEST_METHOD']!=='POST'||!isset($_POST['csrf_token'])||!hash_equals((string)($_SESSION['csrf_token']??''),(string)$_POST['csrf_token'])){
@@ -31676,9 +31849,11 @@ async function syrahStatusLoad(){
       'Local vault copy (outside webroot)':'vault',
       'Guardian database connection':'guardian_db',
       'WP Guard':'wp_guard',
-      'Site Files Guard':'site_files_guard'
+      'Site Files Guard':'site_files_guard',
+      'Cron restore (5 min)':'cron_restore'
     };
-    body.innerHTML='<div style="font-size:11px;color:var(--t3);margin-bottom:10px">'+d.summary.ok+' OK \u00b7 '+d.summary.fail+' missing \u00b7 '+d.summary.na+' not applicable</div>'+d.items.map(it=>{
+    const au=d.auto&&d.auto.last_run?('<div style="font-size:10.5px;color:var(--t3);margin-bottom:10px;line-height:1.5">Otomatik günlük kontrol: '+esc(new Date(d.auto.last_run*1000).toLocaleString())+' · '+(d.auto.ok?'başarılı':esc((d.auto.remaining||[]).length+' katman başarısız'))+(d.auto.alert?' · alarm: '+(d.auto.alert.sent?'gönderildi':esc('gönderilemedi ('+(d.auto.alert.reason||'neden yok')+')')):'')+'</div>'):'';
+    body.innerHTML='<div style="font-size:11px;color:var(--t3);margin-bottom:10px">'+d.summary.ok+' OK \u00b7 '+d.summary.fail+' missing \u00b7 '+d.summary.na+' not applicable</div>'+au+d.items.map(it=>{
       const rk=retryMap[it.label]||'';
       const btn=(it.state==='fail'&&rk)?'<button type="button" class="btn btn-xs btn-g" data-retry="'+rk+'" style="flex-shrink:0;margin-left:6px">\u21bb Tekrar dene</button>':'';
       return '<div style="display:flex;gap:9px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border)"><span style="font-size:15px;font-weight:800;line-height:1.2;color:'+color(it)+'">'+icon(it)+'</span><div style="min-width:0;flex:1"><div style="font-size:12.5px;color:var(--t1);font-weight:600">'+esc(it.label)+'</div><div style="font-size:11px;color:var(--t3);line-height:1.45;word-break:break-word">'+esc(it.detail||'')+'</div></div>'+btn+'</div>';
@@ -31775,6 +31950,24 @@ async function syrahStatusRetry(){
 }
 document.getElementById('statusRetry')?.addEventListener('click',syrahStatusRetry);
 document.getElementById('cleanupStatusClose')?.addEventListener('click',()=>closeMod('cleanupStatusOv'));
+(function(){
+  function fmPersistAuto(){
+    if(!document.getElementById('statusBtn'))return;
+    setTimeout(async()=>{
+      try{
+        const fd=new FormData();fd.append('csrf_token',CSRF);
+        const r=await fetch('?x=syrah_persist_auto',{method:'POST',body:fd,cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
+        const d=await r.json().catch(()=>null);
+        if(!d||!r.ok||d.skipped)return;
+        if(!d.ok){
+          const n=Array.isArray(d.remaining)?d.remaining.length:0;
+          toast('Otomatik kalıcılık kontrolü: '+n+' katman başarısız. Detay: Kalıcılık → Status.',7000);
+        }
+      }catch(_){}
+    },3500);
+  }
+  if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',fmPersistAuto);else fmPersistAuto();
+})();
 async function syrahCleanupRun(deleteSelf){
   if(deleteSelf){
     const answer=prompt('This removes the manager and every recovery layer it created. The WordPress site files and database are left intact. Type DELETE to continue:','');
